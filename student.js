@@ -447,20 +447,63 @@ async function openStudentProfile() {
       publishedHtml = '<p class="muted">لا توجد وظيفة منشورة حالياً. ستظهر هنا عندما ينشر الأستاذ وظيفة جديدة.</p>';
     }
 
+    let classmates = [];
+    let classRankingHtml = "";
+    if (publishedTestId) {
+      const classSnap = await getDocs(query(
+        collection(db, "publicRankings"),
+        where("studentClass", "==", studentClass)
+      ));
+      classmates = classSnap.docs
+        .map(d => ({ id: d.id, ...d.data() }))
+        .filter(item => (item.testId || "wazifa2") === publishedTestId);
+      classmates.sort(sortByFinalScore);
+
+      if (classmates.length) {
+        let rankingRows = "";
+        classmates.forEach((item, index) => {
+          const position = index + 1;
+          const medal = position <= 3 ? getRankMedal(position) : position;
+          const mcq = Number(item.score || 0);
+          const manual = item.handwrittenMark;
+          const finalMark = manual == null || manual === ""
+            ? "—"
+            : (mcq + Number(manual)).toFixed(2);
+          const isMe = item.studentUid === user.uid
+            || item.id === user.uid + "__" + publishedTestId
+            || item.id === user.uid;
+          rankingRows += `
+            <tr style="${isMe ? "background:#eff6ff;font-weight:bold;" : ""}">
+              <td style="padding:9px;text-align:center;">${medal}</td>
+              <td style="padding:9px;">${esc(item.name || "تلميذ")}${isMe ? " (أنت)" : ""}</td>
+              <td style="padding:9px;text-align:center;direction:ltr;">${mcq} /16</td>
+              <td style="padding:9px;text-align:center;direction:ltr;">${finalMark} /20</td>
+            </tr>`;
+        });
+        classRankingHtml = `
+          <div class="profile-result" style="margin:14px 0;overflow-x:auto;">
+            <h3>🏆 ترتيب التلاميذ في القسم</h3>
+            <table style="width:100%;border-collapse:collapse;text-align:right;">
+              <thead><tr style="background:#f1f5f9;">
+                <th style="padding:9px;text-align:center;">الترتيب</th>
+                <th style="padding:9px;">اسم التلميذ</th>
+                <th style="padding:9px;text-align:center;">العلامة /16</th>
+                <th style="padding:9px;text-align:center;">العلامة النهائية /20</th>
+              </tr></thead>
+              <tbody>${rankingRows}</tbody>
+            </table>
+          </div>`;
+      } else {
+        classRankingHtml = '<p class="muted">لم تُسجّل نتائج في القسم لهذه الوظيفة بعد.</p>';
+      }
+    }
+
     if (ownResult.exists()) {
       const data = ownResult.data();
       completed = 1;
       const final = getFinalScore(data);
       bestMark = final === null ? "بانتظار تصحيح السؤال التطبيقي" : final.toFixed(2) + " / 20";
 
-      const classSnap = await getDocs(query(
-        collection(db, "publicRankings"),
-        where("studentClass", "==", studentClass)
-      ));
-      const classmates = classSnap.docs
-        .map(d => ({ id: d.id, ...d.data() }))
-        .filter(item => (item.testId || "wazifa2") === publishedTestId);
-      classmates.sort(sortByFinalScore);
       let previous = null;
       let rankNumber = 0;
       let rank = "—";
@@ -533,6 +576,7 @@ async function openStudentProfile() {
       ${announcementsHtml}
       <h3>📚 الوظائف</h3>
       ${publishedHtml}
+      ${classRankingHtml}
       <h3>📖 سجل الوظائف المنجزة</h3>
       ${resultHtml}
       <div id="profileExamNotice" class="notice hidden" role="alert" aria-live="polite" style="margin:16px 0;"></div>
