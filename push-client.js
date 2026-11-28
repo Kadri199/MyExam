@@ -15,7 +15,11 @@ async function saveToken(token, role, platform) {
   const { db, auth } = getServices();
   const user = auth.currentUser;
   if (!user || !token) throw new Error("سجّل الدخول أولاً ثم أعد المحاولة.");
-  const id = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  // Keep registrations separate for each signed-in account and role.
+  // A shared phone may be used by both a student and the teacher; hashing
+  // only the FCM token would make one account collide with the other's record.
+  const identity = `${user.uid}:${role}:${token}`;
+  const id = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
   const docId = [...new Uint8Array(id)].map(x => x.toString(16).padStart(2, "0")).join("");
   await setDoc(doc(db, "pushDevices", docId), {
     uid: user.uid, role, token, platform, updatedAt: serverTimestamp()
