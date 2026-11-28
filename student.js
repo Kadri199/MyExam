@@ -494,6 +494,43 @@ async function openStudentProfile() {
 
       if (classmates.length) {
         let rankingRows = "";
+        classmates.forEach((item, index) => {
+          const position = index + 1;
+          const medal = position <= 3 ? getRankMedal(position) : position;
+          const mcq = Number(item.score || 0);
+          const manual = item.handwrittenMark;
+          const finalMark = manual == null || manual === ""
+            ? "—"
+            : (mcq + Number(manual)).toFixed(2);
+          const isMe = item.studentUid === user.uid
+            || item.id === user.uid + "__" + publishedTestId
+            || item.id === user.uid;
+          rankingRows += `
+            <tr style="${isMe ? "background:#eff6ff;font-weight:bold;" : ""}">
+              <td style="padding:9px;text-align:center;">${medal}</td>
+              <td style="padding:9px;">${esc(item.name || "تلميذ")}${isMe ? " (أنت)" : ""}</td>
+              <td style="padding:9px;text-align:center;direction:ltr;">${mcq} /16</td>
+              <td style="padding:9px;text-align:center;direction:ltr;">${finalMark} /20</td>
+            </tr>`;
+        });
+        classRankingHtml = `
+          <div class="profile-result" style="margin:14px 0;overflow-x:auto;">
+            <h3>🏆 ترتيب التلاميذ في القسم</h3>
+            <table style="width:100%;border-collapse:collapse;text-align:right;">
+              <thead><tr style="background:#f1f5f9;">
+                <th style="padding:9px;text-align:center;">الترتيب</th>
+                <th style="padding:9px;">اسم التلميذ</th>
+                <th style="padding:9px;text-align:center;">العلامة /16</th>
+                <th style="padding:9px;text-align:center;">العلامة النهائية /20</th>
+              </tr></thead>
+              <tbody>${rankingRows}</tbody>
+            </table>
+          </div>`;
+      } else {
+        classRankingHtml = '<p class="muted">لم تُسجّل نتائج في القسم لهذه الوظيفة بعد.</p>';
+      }
+    }
+
     if (ownResult.exists()) {
       const data = ownResult.data();
       const final = getFinalScore(data);
@@ -514,13 +551,11 @@ async function openStudentProfile() {
 
       const mcq = Number(data.score || 0);
       const manual = data.handwrittenMark;
-      resultHtml = `
-        <div class="profile-result">
-          <h3>نتيجة الوظيفة</h3>
-          <p>الاختيار من متعدد: <strong>${mcq} / 16</strong></p>
-          <p>السؤال التطبيقي: <strong>${manual == null ? "بانتظار تصحيح الأستاذ" : Number(manual) + " / 4"}</strong></p>
-          <p>العلامة النهائية: <strong>${bestMark}</strong></p>
-          <p>ترتيبك في القسم: <strong>${rank} ${typeof rank === "number" ? getRankMedal(rank) : ""}</strong> ${final === null ? '<small>(ترتيب مؤقت حسب علامة الاختيار من متعدد)</small>' : ""}</p>
+      resultHtml += `
+        <div class="profile-result" style="margin-top:10px;">
+          <h3>ترتيبك في الوظيفة النشطة</h3>
+          <p>علامتك في هذه الوظيفة: <strong>${final === null ? "بانتظار تصحيح السؤال التطبيقي" : final.toFixed(2) + " / 20"}</strong></p>
+          <p>ترتيبك في القسم: <strong>${rank} ${typeof rank === "number" && rank <= 3 ? getRankMedal(rank) : ""}</strong> ${final === null ? '<small>(ترتيب مؤقت حسب علامة الاختيار من متعدد)</small>' : ""}</p>
           <p>الجائزة: <strong>${typeof rank === "number" ? (getRankMedal(rank) || "لا توجد ميدالية حالياً") : "بانتظار ترتيبك"}</strong></p>
         </div>`;
     }
