@@ -6,7 +6,12 @@ on:
   workflow_dispatch:
     inputs:
       send_test:
-        description: "Send a one-time test notification to registered devices"
+        description: "Send a one-time test notification to all registered devices"
+        required: false
+        type: boolean
+        default: false
+      send_teacher_test:
+        description: "Send a one-time test notification only to teacher devices"
         required: false
         type: boolean
         default: false
@@ -32,4 +37,5 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           SEND_TEST_PUSH: ${{ inputs.send_test }}
+          SEND_TEACHER_TEST: ${{ inputs.send_teacher_test }}
         run: node send-push-notifications.cjs
