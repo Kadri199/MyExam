@@ -576,10 +576,10 @@ async function openStudentProfile() {
       ${announcementsHtml}
       <h3>📚 الوظائف</h3>
       ${publishedHtml}
-      ${classRankingHtml}
       <h3>📖 سجل الوظائف المنجزة</h3>
       ${resultHtml}
       <div id="profileExamNotice" class="notice hidden" role="alert" aria-live="polite" style="margin:16px 0;"></div>
+      ${classRankingHtml}
       <button id="studentLogoutBtn" class="secondary" type="button" style="width:100%;margin-top:18px;border:2px solid #b45353;color:#9b2c2c;">تسجيل الخروج</button>
     `;
     $("studentProfileCard").scrollIntoView({ behavior: "smooth", block: "start" });
