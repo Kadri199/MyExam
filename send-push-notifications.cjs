@@ -135,6 +135,40 @@ async function main() {
     }
   }
 
+  // Notify teacher devices once for every newly registered pupil profile.
+  // Establish a baseline on first deployment so existing profiles do not trigger a flood.
+  const profilePushStart = scheduler.teacherProfilePushStartedAt?.toMillis?.() ?? 0;
+  if (!profilePushStart) {
+    await schedulerRef.set({
+      teacherProfilePushStartedAt: admin.firestore.Timestamp.fromMillis(now)
+    }, { merge: true });
+    console.log("Teacher new-profile alerts initialized; existing profiles will not be replayed.");
+  } else if (teacherDevices.length) {
+    const profilesSnap = await db.collection("studentProfiles").get();
+    const newProfiles = profilesSnap.docs.filter(doc => {
+      const data = doc.data();
+      const createdAt = data.createdAt?.toMillis?.() ?? 0;
+      return createdAt >= profilePushStart && !data.teacherProfilePushSentAt;
+    });
+
+    for (const profileDoc of newProfiles) {
+      const item = profileDoc.data();
+      const pupilName = item.name || "تلميذ جديد";
+      const className = item.studentClass || "";
+      const sent = await sendAll(
+        "👤 تسجيل تلميذ جديد",
+        pupilName + (className ? " — " + className : "") + " أنشأ حساباً جديداً على Kadri_Class.",
+        "new-pupil-profile-" + profileDoc.id,
+        teacherDevices
+      );
+      if (sent > 0) {
+        await profileDoc.ref.update({
+          teacherProfilePushSentAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
+    }
+  }
+
   // Each recent announcement repeats hourly. Deleting its document stops future sends.
   const announcementsSnap = await db.collection("announcements").get();
   for (const announcementDoc of announcementsSnap.docs) {
