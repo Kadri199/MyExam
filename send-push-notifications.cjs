@@ -14,6 +14,7 @@ async function main() {
 
   const devicesSnap = await db.collection("pushDevices").get();
   const devices = devicesSnap.docs.map(d => ({ ref: d.ref, ...d.data() })).filter(d => typeof d.token === "string" && d.token.length > 20);
+  const teacherDevices = devices.filter(device => device.role === "teacher");
 
   async function sendAll(title, body, tag, targetDevices = devices) {
     if (!targetDevices.length) {
@@ -55,6 +56,15 @@ async function main() {
   const part = key => parts.find(p => p.type === key)?.value;
   const localDate = part("year") + "-" + part("month") + "-" + part("day");
   const localHour = Number(part("hour"));
+
+  if (process.env.SEND_TEACHER_TEST === "true") {
+    await sendAll(
+      "🔔 اختبار إشعارات الأستاذ",
+      "إذا وصلتك هذه الرسالة، فقد نجح إرسال إشعارات الأستاذ إلى هذا الجهاز.",
+      "teacher-test-" + now,
+      teacherDevices
+    );
+  }
 
   if (process.env.SEND_TEST_PUSH === "true") {
     await sendAll(
