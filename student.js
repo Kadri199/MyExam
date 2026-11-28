@@ -190,9 +190,9 @@ function getFinalScore(student) {
 }
 
 function getRankMedal(rank) {
-  if (rank === 1) return '<span class="rank-medal gold" title="المركز الأول — الميدالية الذهبية">🥇 ذهبية</span>';
-  if (rank === 2) return '<span class="rank-medal silver" title="المركز الثاني — الميدالية الفضية">🥈 فضية</span>';
-  if (rank === 3) return '<span class="rank-medal bronze" title="المركز الثالث — الميدالية البرونزية">🥉 برونزية</span>';
+  if (rank === 1) return '<span class="rank-medal gold" title="ذهبية">ذهبية</span>';
+  if (rank === 2) return '<span class="rank-medal silver" title="فضية">فضية</span>';
+  if (rank === 3) return '<span class="rank-medal bronze" title="برونزية">برونزية</span>';
   return "";
 }
 
@@ -241,7 +241,7 @@ students.forEach((student, index) => {
     rows += `
       <tr>
         <td style="padding:10px;text-align:center;">
-          ${currentRank} ${getRankMedal(currentRank)}
+          ${currentRank <= 3 ? getRankMedal(currentRank) : currentRank}
         </td>
 
         <td style="padding:10px;">
