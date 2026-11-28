@@ -1164,3 +1164,61 @@ body.student-home {
   #rankingResults th { font-size: 8px; }
 }
 
+
+
+/* Student profile class ranking: responsive layout for narrow phone screens */
+.profile-result:has(> table) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  overflow: hidden !important;
+}
+.profile-result > table {
+  width: 100% !important;
+  min-width: 0 !important;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.profile-result > table th,
+.profile-result > table td {
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
+  word-break: normal;
+  white-space: normal;
+  vertical-align: middle;
+}
+.profile-result > table th,
+.profile-result > table td {
+  border-bottom: 1px solid #e2e8f0;
+}
+@media (max-width: 600px) {
+  .profile-result:has(> table) {
+    padding: 10px 7px !important;
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+    border-radius: 12px;
+  }
+  .profile-result:has(> table) h3 {
+    font-size: 15px;
+    line-height: 1.5;
+    text-align: center;
+  }
+  .profile-result > table th,
+  .profile-result > table td {
+    padding: 6px 3px !important;
+    font-size: 10px;
+    line-height: 1.4;
+  }
+  .profile-result > table th {
+    font-size: 9px;
+    font-weight: 700;
+  }
+  .profile-result > table th:nth-child(1),
+  .profile-result > table td:nth-child(1) { width: 20%; }
+  .profile-result > table th:nth-child(2),
+  .profile-result > table td:nth-child(2) { width: 32%; }
+  .profile-result > table th:nth-child(3),
+  .profile-result > table td:nth-child(3) { width: 21%; }
+  .profile-result > table th:nth-child(4),
+  .profile-result > table td:nth-child(4) { width: 27%; }
+}
