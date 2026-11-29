@@ -7,6 +7,82 @@ async function main() {
   admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
   const db = admin.firestore();
   const messaging = admin.messaging();
+  // Process teacher-approved pupil account deletions using the existing
+  // GitHub Actions service account. This avoids paid Cloud Functions entirely.
+  const deletionRequests = await db.collection("accountDeletionRequests")
+    .where("status", "==", "pending").limit(10).get();
+
+  for (const requestDoc of deletionRequests.docs) {
+    const requestRef = requestDoc.ref;
+    const requestData = requestDoc.data();
+    const uid = typeof requestData.uid === "string" ? requestData.uid.trim() : "";
+    try {
+      await requestRef.update({
+        status: "processing",
+        startedAt: admin.firestore.FieldValue.serverTimestamp(),
+        error: admin.firestore.FieldValue.delete()
+      });
+
+      if (!uid || uid !== requestDoc.id || uid.length > 128) {
+        throw new Error("Invalid pupil UID in deletion request.");
+      }
+
+      // Re-check the requesting identity on the trusted server.
+      const requester = await admin.auth().getUser(requestData.requestedBy);
+      const requesterEmail = String(requester.email || "").trim().toLowerCase();
+      if (requesterEmail !== "afterdark706@gmail.com" ||
+          !requester.providerData.some(provider => provider.providerId === "password")) {
+        throw new Error("Deletion request was not created by the authorised teacher.");
+      }
+
+      let targetUser = null;
+      try {
+        targetUser = await admin.auth().getUser(uid);
+      } catch (error) {
+        if (error.code !== "auth/user-not-found") throw error;
+      }
+      if (targetUser && String(targetUser.email || "").trim().toLowerCase() === "afterdark706@gmail.com") {
+        throw new Error("Refusing to delete the teacher account.");
+      }
+
+      const submissions = await db.collection("submissions")
+        .where("studentUid", "==", uid).get();
+      const submissionRefs = new Map(submissions.docs.map(item => [item.id, item.ref]));
+      const legacySubmission = db.collection("submissions").doc(uid);
+      const legacySnap = await legacySubmission.get();
+      if (legacySnap.exists) submissionRefs.set(uid, legacySubmission);
+      for (const ref of submissionRefs.values()) await db.recursiveDelete(ref);
+
+      const rankings = await db.collection("publicRankings")
+        .where("studentUid", "==", uid).get();
+      const rankingRefs = new Map(rankings.docs.map(item => [item.id, item.ref]));
+      const legacyRanking = db.collection("publicRankings").doc(uid);
+      const legacyRankingSnap = await legacyRanking.get();
+      if (legacyRankingSnap.exists) rankingRefs.set(uid, legacyRanking);
+      for (const ref of rankingRefs.values()) await ref.delete();
+
+      const devices = await db.collection("pushDevices").where("uid", "==", uid).get();
+      for (const device of devices.docs) await device.ref.delete();
+
+      await db.collection("studentProfiles").doc(uid).delete();
+      if (targetUser) await admin.auth().deleteUser(uid);
+
+      await requestRef.update({
+        status: "completed",
+        completedAt: admin.firestore.FieldValue.serverTimestamp(),
+        authAccountDeleted: Boolean(targetUser)
+      });
+      console.log("Secure pupil account deletion completed:", uid);
+    } catch (error) {
+      console.error("Secure pupil account deletion failed:", uid, error);
+      await requestRef.update({
+        status: "failed",
+        error: String(error.message || "Unknown deletion error").slice(0, 300),
+        failedAt: admin.firestore.FieldValue.serverTimestamp()
+      });
+    }
+  }
+
   const now = Date.now();
   const schedulerRef = db.doc("settings/pushScheduler");
   const schedulerSnap = await schedulerRef.get();
