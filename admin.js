@@ -275,10 +275,6 @@ async function exportSelectedExamPdf() {
         .geometry-image { display:block; max-width:100%; max-height:430px; object-fit:contain; margin:12px auto; }
         .question-text { white-space:normal; overflow-wrap:anywhere; }
       </style>
-      <script>
-        window.MathJax = { tex: { inlineMath: [['\\\\(','\\\\)'], ['\\\\[','\\\\]']] }, options: { skipHtmlTags: ['script','noscript','style','textarea','pre'] } };
-      <\\/script>
-      <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\\/script>
     </head><body><div id="pdfContent"><p>جارٍ تحميل الاختبار...</p></div></body></html>
   `);
   pdfWindow.document.close();
@@ -331,6 +327,18 @@ async function exportSelectedExamPdf() {
       });
     }));
 
+    // Load MathJax explicitly and wait for it so formulas are rendered before PDF capture.
+    pdfWindow.MathJax = {
+      tex: { inlineMath: [["\\\\(","\\\\)"], ["\\\\[","\\\\]"]] },
+      options: { skipHtmlTags: ["script", "noscript", "style", "textarea", "pre"] }
+    };
+    await new Promise(resolve => {
+      const mathScript = pdfWindow.document.createElement("script");
+      mathScript.src = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js";
+      mathScript.onload = resolve;
+      mathScript.onerror = resolve;
+      pdfWindow.document.head.appendChild(mathScript);
+    });
     if (pdfWindow.MathJax?.typesetPromise) {
       try { await pdfWindow.MathJax.typesetPromise(); }
       catch (error) { console.warn("MathJax PDF rendering:", error); }
