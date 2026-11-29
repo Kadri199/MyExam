@@ -131,15 +131,28 @@ onAuthStateChanged(auth, async user => {
 });
 
 async function loadAll() {
-  // Load independent dashboard sections at the same time.
-  // A slow exam-settings request must not delay submissions or student accounts.
-  await Promise.allSettled([
-    loadActiveTest(),
-    loadResults(),
-    loadStudentPins(),
-    loadAnnouncements()
-  ]);
+  // Load only the essential dashboard data at sign-in.
+  // Large account and announcement collections are fetched when their
+  // sections are first opened, keeping the teacher dashboard responsive.
+  await loadActiveTest();
+  await loadResults();
 }
+
+// Load secondary collections only when the teacher opens their section.
+let studentPinsLoaded = false;
+let announcementsLoaded = false;
+
+$("studentPinsPanel")?.addEventListener("toggle", () => {
+  if ($("studentPinsPanel").open && !studentPinsLoaded) {
+    loadStudentPins();
+  }
+});
+
+$("announcementsNav")?.addEventListener("toggle", () => {
+  if ($("announcementsNav").open && !announcementsLoaded) {
+    loadAnnouncements();
+  }
+});
 
 async function loadAnnouncements() {
   const list = $("adminAnnouncementsList");
@@ -147,6 +160,7 @@ async function loadAnnouncements() {
   list.innerHTML = '<p class="muted small">جارٍ تحميل الإشعارات...</p>';
   try {
     const snap = await getDocs(collection(db, "announcements"));
+    announcementsLoaded = true;
     const items = snap.docs.map(d => ({ id: d.id, ...d.data() }));
     const stamp = value => value?.toMillis?.() ?? (value?.seconds ? value.seconds * 1000 : 0);
     items.sort((a, b) => stamp(b.createdAt) - stamp(a.createdAt));
@@ -181,6 +195,7 @@ async function loadAnnouncements() {
       };
     });
   } catch (error) {
+    announcementsLoaded = false;
     console.error("Announcements loading error:", error);
     list.innerHTML = '<p class="muted small">تعذر تحميل الإشعارات. تحقق من صلاحيات Firestore.</p>';
   }
@@ -476,6 +491,7 @@ async function loadResults() {
 async function loadStudentPins() {
   try {
     const snap = await getDocs(collection(db, "studentProfiles"));
+    studentPinsLoaded = true;
     const timestampValue = value => {
       if (!value) return 0;
       if (typeof value.toMillis === "function") return value.toMillis();
@@ -490,6 +506,7 @@ async function loadStudentPins() {
       .sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
     renderStudentPins();
   } catch (error) {
+    studentPinsLoaded = false;
     console.error("Student PIN list error:", error);
     $("studentPinsBody").innerHTML = '<tr><td colspan="4">تعذر تحميل قائمة الرموز. تحقق من صلاحيات قاعدة البيانات.</td></tr>';
   }
