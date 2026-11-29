@@ -402,11 +402,22 @@ async function exportSelectedExamPdf() {
     const margin = 10;
     const pageWidth = 210 - margin * 2;
     const pageHeight = 297 - margin * 2;
-    const sliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
-    let pageIndex = 0;
+    const naturalSliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
+    const naturalPageCount = Math.ceil(canvas.height / naturalSliceHeight);
+    // Keep normal-sized pages when the exam needs four pages or fewer.
+    // If it would exceed four pages, compact the full exam proportionally
+    // across exactly four A4 pages. This applies to every future PDF export.
+    const compactToFourPages = naturalPageCount > 4;
+    const pageCount = compactToFourPages ? 4 : naturalPageCount;
+    const sliceHeight = compactToFourPages
+      ? Math.ceil(canvas.height / 4)
+      : naturalSliceHeight;
 
-    for (let y = 0; y < canvas.height; y += sliceHeight) {
+    for (let pageIndex = 0; pageIndex < pageCount; pageIndex++) {
+      const y = pageIndex * sliceHeight;
       const currentHeight = Math.min(sliceHeight, canvas.height - y);
+      if (currentHeight <= 0) break;
+
       const pageCanvas = pdfWindow.document.createElement("canvas");
       pageCanvas.width = canvas.width;
       pageCanvas.height = currentHeight;
@@ -418,9 +429,13 @@ async function exportSelectedExamPdf() {
 
       if (pageIndex > 0) pdf.addPage();
       const imageData = pageCanvas.toDataURL("image/jpeg", 0.92);
-      const renderedHeight = currentHeight * pageWidth / canvas.width;
-      pdf.addImage(imageData, "JPEG", margin, margin, pageWidth, renderedHeight, undefined, "FAST");
-      pageIndex++;
+      // Preserve the image proportions and fit each page slice inside A4.
+      const fitScale = Math.min(pageWidth / canvas.width, pageHeight / currentHeight);
+      const renderedWidth = canvas.width * fitScale;
+      const renderedHeight = currentHeight * fitScale;
+      const x = margin + (pageWidth - renderedWidth) / 2;
+      const top = margin + (pageHeight - renderedHeight) / 2;
+      pdf.addImage(imageData, "JPEG", x, top, renderedWidth, renderedHeight, undefined, "FAST");
     }
 
     const safeName = String(exam.title || "وظيفة").replace(/[\\/:*?"<>|]/g, "-").trim() || "وظيفة";
