@@ -24,6 +24,119 @@ function formatDate(value) {
   return value.toDate().toLocaleDateString("ar-DZ");
 }
 
+let bankImagePreview = null;
+
+function ensureBankImagePreview() {
+  if (bankImagePreview) return bankImagePreview;
+  const overlay = document.createElement("div");
+  overlay.id = "bankImagePreview";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(5,15,30,.96);display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;";
+  overlay.innerHTML = `
+    <div style="width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#fff;">
+      <strong style="font-size:15px;">معاينة الصورة</strong>
+      <button type="button" data-preview-close style="border:0;border-radius:9px;padding:9px 14px;background:#fff;color:#173b67;font-weight:800;">إغلاق ✕</button>
+    </div>
+    <img data-preview-image alt="صورة من بنك الفروض" style="display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 150px);object-fit:contain;background:#fff;border-radius:8px;">
+    <button type="button" data-preview-save style="margin-top:12px;border:0;border-radius:10px;padding:12px 20px;background:#2563eb;color:#fff;font-weight:800;font-size:15px;">⬇ حفظ / مشاركة الصورة</button>
+    <p data-preview-status style="margin:8px 0 0;color:#e2e8f0;font-size:12px;text-align:center;"></p>
+  `;
+  document.body.appendChild(overlay);
+  overlay.querySelector("[data-preview-close]").addEventListener("click", () => {
+    overlay.style.display = "none";
+  });
+  overlay.addEventListener("click", event => {
+    if (event.target === overlay) overlay.style.display = "none";
+  });
+  bankImagePreview = overlay;
+  return overlay;
+}
+
+function openBankImagePreview(photoId, filename) {
+  const photo = allPhotos.find(item => item.id === photoId);
+  if (!photo?.imageData) {
+    alert("تعذر العثور على الصورة. حدّث الصفحة وحاول مجدداً.");
+    return;
+  }
+  const overlay = ensureBankImagePreview();
+  overlay.dataset.photoId = photoId;
+  overlay.dataset.filename = filename || "exam-image.jpg";
+  overlay.querySelector("[data-preview-image]").src = photo.imageData;
+  overlay.querySelector("[data-preview-status]").textContent = "";
+  overlay.style.display = "flex";
+  overlay.querySelector("[data-preview-save]").onclick = () => saveBankImage(photoId, overlay.dataset.filename, overlay);
+}
+
+async function saveBankImage(photoId, filename, overlay) {
+  const photo = allPhotos.find(item => item.id === photoId);
+  if (!photo?.imageData) {
+    alert("تعذر العثور على الصورة. حدّث الصفحة وحاول مجدداً.");
+    return;
+  }
+  const button = overlay.querySelector("[data-preview-save]");
+  const status = overlay.querySelector("[data-preview-status]");
+  const original = button.textContent;
+  button.disabled = true;
+  button.textContent = "جارٍ تجهيز الصورة...";
+  status.textContent = "";
+  try {
+    const response = await fetch(photo.imageData);
+    if (!response.ok) throw new Error("تعذر تجهيز ملف الصورة.");
+    const blob = await response.blob();
+    const file = new File([blob], filename || "exam-image.jpg", { type: blob.type || "image/jpeg" });
+
+    let isNative = false;
+    try {
+      const { Capacitor } = await import("https://esm.sh/@capacitor/core@7.4.3");
+      isNative = Capacitor.isNativePlatform();
+    } catch (_) {}
+
+    if (isNative) {
+      const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+        import("https://esm.sh/@capacitor/filesystem@7.1.4"),
+        import("https://esm.sh/@capacitor/share@7.0.2")
+      ]);
+      const base64 = await new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+        reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
+        reader.readAsDataURL(blob);
+      });
+      const saved = await Filesystem.writeFile({
+        path: "Kadri_Class/" + (filename || "exam-image.jpg"),
+        data: base64,
+        directory: Directory.Cache,
+        recursive: true
+      });
+      await Share.share({
+        title: filename || "صورة الاختبار",
+        text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
+        url: saved.uri,
+        dialogTitle: "حفظ أو مشاركة الصورة"
+      });
+      status.textContent = "اختر تطبيقاً مناسباً لحفظ الصورة من قائمة المشاركة.";
+    } else {
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = filename || "exam-image.jpg";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 60000);
+      status.textContent = "بدأ تنزيل الصورة.";
+    }
+  } catch (error) {
+    if (error?.name !== "AbortError") {
+      console.error("Exam bank image save error:", error);
+      status.textContent = "تعذر حفظ الصورة. حاول مجدداً.";
+      alert("تعذر حفظ الصورة: " + (error.message || "خطأ غير معروف"));
+    }
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+
 function renderPublicGallery() {
   const gallery = $("bankGallery");
   if (!gallery) return;
@@ -79,61 +192,9 @@ function renderPublicGallery() {
       '<div data-group-content hidden style="padding:4px 8px 0;">' + images + '</div></article>';
   }).join("");
 
-  // Use a real Blob download on browsers; on Android WebView prefer the native share sheet.
+  // Open a screen-fitted preview; save through native Share on Android and Blob download on web.
   gallery.querySelectorAll("[data-bank-download]").forEach(button => {
-    button.addEventListener("click", async () => {
-      const photo = allPhotos.find(item => item.id === button.dataset.bankDownload);
-      if (!photo?.imageData) {
-        alert("تعذر العثور على الصورة. حدّث الصفحة وحاول مجدداً.");
-        return;
-      }
-
-      const originalText = button.textContent;
-      button.disabled = true;
-      button.textContent = "جارٍ تجهيز الصورة...";
-      try {
-        const response = await fetch(photo.imageData);
-        if (!response.ok) throw new Error("تعذر تجهيز ملف الصورة.");
-        const blob = await response.blob();
-        const filename = button.dataset.bankFilename || "exam-image.jpg";
-        const file = new File([blob], filename, { type: blob.type || "image/jpeg" });
-
-        let isNative = false;
-        try {
-          const { Capacitor } = await import("https://esm.sh/@capacitor/core@7.4.3");
-          isNative = Capacitor.isNativePlatform();
-        } catch (_) {}
-
-        if (navigator.share && navigator.canShare?.({ files: [file] })) {
-          await navigator.share({ files: [file], title: filename });
-        } else if (isNative) {
-          // Android WebView may ignore the HTML download attribute; open the image
-          // so the pupil can save it with a long press from the image viewer.
-          const imageUrl = URL.createObjectURL(blob);
-          const opened = window.open(imageUrl, "_blank");
-          if (!opened) window.location.href = imageUrl;
-          alert("افتح الصورة ثم اضغط عليها مطولاً واختر حفظ الصورة.");
-          setTimeout(() => URL.revokeObjectURL(imageUrl), 60000);
-        } else {
-          const imageUrl = URL.createObjectURL(blob);
-          const link = document.createElement("a");
-          link.href = imageUrl;
-          link.download = filename;
-          document.body.appendChild(link);
-          link.click();
-          link.remove();
-          setTimeout(() => URL.revokeObjectURL(imageUrl), 60000);
-        }
-      } catch (error) {
-        if (error?.name !== "AbortError") {
-          console.error("Exam bank image download error:", error);
-          alert("تعذر تنزيل الصورة. حاول فتحها ثم حفظها.");
-        }
-      } finally {
-        button.disabled = false;
-        button.textContent = originalText;
-      }
-    });
+    button.addEventListener("click", () => openBankImagePreview(button.dataset.bankDownload, button.dataset.bankFilename));
   });
 
   gallery.querySelectorAll("[data-exam-group]").forEach(button => {
