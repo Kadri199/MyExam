@@ -67,8 +67,8 @@ function renderPublicGallery() {
       return '<div style="padding:12px 0;border-top:1px solid #e2eaf5;">' +
         '<img src="' + photo.imageData + '" alt="' + safeTitle + ' - ' + (index + 1) + '" loading="lazy" ' +
         'style="display:block;width:100%;height:auto;max-height:850px;object-fit:contain;border-radius:9px;background:#f3f7fd;">' +
-        '<a href="' + photo.imageData + '" download="' + safeFile + '" class="secondary" ' +
-        'style="display:inline-block;margin-top:10px;padding:9px 14px;border-radius:9px;font-weight:700;">⬇ تنزيل الصورة ' + (index + 1) + '</a></div>';
+        '<button type="button" data-bank-download="' + escapeHtml(photo.id) + '" data-bank-filename="' + safeFile + '" class="secondary" ' +
+        'style="display:inline-block;margin-top:10px;padding:9px 14px;border-radius:9px;font-weight:700;">⬇ تنزيل الصورة ' + (index + 1) + '</button></div>';
     }).join("");
 
     return '<article style="border:1px solid #dbe6f3;border-radius:14px;padding:13px;margin:12px 0;background:#fff;">' +
@@ -78,6 +78,63 @@ function renderPublicGallery() {
       count + ' صورة' + (safeDate ? ' • ' + safeDate : '') + '</small></span><span data-group-arrow>＋</span></button>' +
       '<div data-group-content hidden style="padding:4px 8px 0;">' + images + '</div></article>';
   }).join("");
+
+  // Use a real Blob download on browsers; on Android WebView prefer the native share sheet.
+  gallery.querySelectorAll("[data-bank-download]").forEach(button => {
+    button.addEventListener("click", async () => {
+      const photo = allPhotos.find(item => item.id === button.dataset.bankDownload);
+      if (!photo?.imageData) {
+        alert("تعذر العثور على الصورة. حدّث الصفحة وحاول مجدداً.");
+        return;
+      }
+
+      const originalText = button.textContent;
+      button.disabled = true;
+      button.textContent = "جارٍ تجهيز الصورة...";
+      try {
+        const response = await fetch(photo.imageData);
+        if (!response.ok) throw new Error("تعذر تجهيز ملف الصورة.");
+        const blob = await response.blob();
+        const filename = button.dataset.bankFilename || "exam-image.jpg";
+        const file = new File([blob], filename, { type: blob.type || "image/jpeg" });
+
+        let isNative = false;
+        try {
+          const { Capacitor } = await import("https://esm.sh/@capacitor/core@7.4.3");
+          isNative = Capacitor.isNativePlatform();
+        } catch (_) {}
+
+        if (navigator.share && navigator.canShare?.({ files: [file] })) {
+          await navigator.share({ files: [file], title: filename });
+        } else if (isNative) {
+          // Android WebView may ignore the HTML download attribute; open the image
+          // so the pupil can save it with a long press from the image viewer.
+          const imageUrl = URL.createObjectURL(blob);
+          const opened = window.open(imageUrl, "_blank");
+          if (!opened) window.location.href = imageUrl;
+          alert("افتح الصورة ثم اضغط عليها مطولاً واختر حفظ الصورة.");
+          setTimeout(() => URL.revokeObjectURL(imageUrl), 60000);
+        } else {
+          const imageUrl = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = imageUrl;
+          link.download = filename;
+          document.body.appendChild(link);
+          link.click();
+          link.remove();
+          setTimeout(() => URL.revokeObjectURL(imageUrl), 60000);
+        }
+      } catch (error) {
+        if (error?.name !== "AbortError") {
+          console.error("Exam bank image download error:", error);
+          alert("تعذر تنزيل الصورة. حاول فتحها ثم حفظها.");
+        }
+      } finally {
+        button.disabled = false;
+        button.textContent = originalText;
+      }
+    });
+  });
 
   gallery.querySelectorAll("[data-exam-group]").forEach(button => {
     button.addEventListener("click", () => {
