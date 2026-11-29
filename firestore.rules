@@ -61,7 +61,16 @@ service cloud.firestore {
           'uid', 'status', 'requestedBy', 'createdAt'
         ]);
       allow read: if isTeacher();
-      allow update, delete: if false;
+      allow update: if isTeacher()
+        && resource.data.status == 'failed'
+        && request.auth.uid == request.resource.data.requestedBy
+        && request.resource.data.uid == studentUid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'uid', 'status', 'requestedBy', 'createdAt'
+        ]);
+      allow delete: if false;
     }
 
     match /announcements/{announcementId} {
