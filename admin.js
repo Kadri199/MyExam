@@ -354,21 +354,42 @@ async function exportSelectedExamPdf() {
     });
 
     const safeName = String(exam.title || "وظيفة").replace(/[\\/:*?"<>|]/g, "-").trim() || "وظيفة";
-    await pdfWindow.html2pdf().set({
-      margin: [10, 10, 12, 10],
-      filename: safeName + ".pdf",
-      image: { type: "jpeg", quality: 0.98 },
-      html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false },
-      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
-      pagebreak: { mode: ["css", "legacy"], avoid: [".question"] }
-    }).from(contentElement).save();
+    const html2pdfFactory = pdfWindow.html2pdf;
+    if (typeof html2pdfFactory !== "function") {
+      throw new Error("لم يتم تحميل مكتبة إنشاء PDF بشكل صحيح.");
+    }
 
-    setTimeout(() => pdfWindow.close(), 1200);
+    // Use the library's basic, stable options. Complex page-break selectors
+    // are unnecessary here and can trigger iterable errors in some browsers.
+    const pdfWorker = html2pdfFactory().set({
+      margin: 10,
+      filename: safeName + ".pdf",
+      html2canvas: {
+        scale: 2,
+        useCORS: true,
+        backgroundColor: "#ffffff",
+        logging: false,
+        allowTaint: false
+      },
+      jsPDF: {
+        unit: "mm",
+        format: "a4",
+        orientation: "portrait"
+      }
+    });
+
+    if (!pdfWorker || typeof pdfWorker.from !== "function" || typeof pdfWorker.save !== "function") {
+      throw new Error("تعذر تهيئة أداة تحويل الاختبار إلى PDF.");
+    }
+
+    await pdfWorker.from(contentElement).save();
+
     notice("تم تنزيل ملف PDF بنجاح.");
+    setTimeout(() => pdfWindow.close(), 1200);
   } catch (error) {
-    console.error("Exam PDF export error:", error);
+    console.error("Exam PDF export error:", error, error?.stack);
     try {
-      pdfWindow.document.body.innerHTML = "<p dir='rtl'>تعذر إنشاء ملف PDF: " + esc(error.message) + "</p>";
+      pdfWindow.document.body.innerHTML = "<p dir='rtl'>تعذر إنشاء ملف PDF: " + esc(error?.message || String(error)) + "</p>";
     } catch (_) {}
     notice("تعذر إنشاء PDF الاختبار: " + error.message);
   } finally {
