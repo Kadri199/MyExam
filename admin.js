@@ -240,38 +240,48 @@ function printableQuestionText(value) {
 }
 
 async function exportSelectedExamPdf() {
-  // Open synchronously from the click so the browser does not block the print window.
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) {
-    alert("يرجى السماح بفتح النوافذ المنبثقة لتحميل الاختبار.");
+  const exportButton = $("exportExamPdfBtn");
+  const originalLabel = exportButton?.textContent || "تحميل PDF";
+  if (exportButton) {
+    exportButton.disabled = true;
+    exportButton.textContent = "جارٍ تجهيز ملف PDF...";
+  }
+
+  // Open the document synchronously from the click to avoid popup blockers.
+  const pdfWindow = window.open("", "_blank");
+  if (!pdfWindow) {
+    if (exportButton) {
+      exportButton.disabled = false;
+      exportButton.textContent = originalLabel;
+    }
+    alert("يرجى السماح بفتح النوافذ المنبثقة لتنزيل ملف PDF.");
     return;
   }
 
-  printWindow.document.write(`
+  pdfWindow.document.write(`
     <!doctype html><html lang="ar" dir="rtl"><head>
       <meta charset="UTF-8">
+      <meta name="viewport" content="width=device-width,initial-scale=1">
       <title>تحميل الاختبار PDF</title>
       <style>
-        @page { size: A4; margin: 15mm; }
-        body { font-family: Arial, Tahoma, sans-serif; direction: rtl; color:#111; line-height:1.8; }
+        * { box-sizing:border-box; }
+        body { margin:0; padding:18px; font-family:Arial,Tahoma,sans-serif; direction:rtl; color:#111; line-height:1.8; background:#fff; }
+        #pdfContent { width:100%; max-width:800px; margin:0 auto; background:#fff; }
         h1 { text-align:center; font-size:21px; margin:0 0 5px; }
         .subtitle { text-align:center; margin:0 0 22px; color:#444; }
-        .question { border:1px solid #999; border-radius:8px; padding:12px 15px; margin:0 0 13px; break-inside:avoid; }
+        .question { border:1px solid #999; border-radius:8px; padding:12px 15px; margin:0 0 13px; break-inside:avoid; page-break-inside:avoid; }
         .question-title { font-weight:bold; margin-bottom:7px; }
         .choice { margin:4px 0; padding-right:12px; }
         .geometry-image { display:block; max-width:100%; max-height:430px; object-fit:contain; margin:12px auto; }
-        .question-text { white-space:normal; }
-        @media print { body { -webkit-print-color-adjust:exact; print-color-adjust:exact; } }
+        .question-text { white-space:normal; overflow-wrap:anywhere; }
       </style>
       <script>
         window.MathJax = { tex: { inlineMath: [['\\\\(','\\\\)'], ['\\\\[','\\\\]']] }, options: { skipHtmlTags: ['script','noscript','style','textarea','pre'] } };
-      <\/script>
-      <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\/script>
-    </head><body>
-      <p>جارٍ تحميل الاختبار...</p>
-    </body></html>
+      <\\/script>
+      <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"><\\/script>
+    </head><body><div id="pdfContent"><p>جارٍ تحميل الاختبار...</p></div></body></html>
   `);
-  printWindow.document.close();
+  pdfWindow.document.close();
 
   try {
     const examSnap = await getDoc(doc(db, "examTests", selectedTestId));
@@ -305,28 +315,59 @@ async function exportSelectedExamPdf() {
       `;
     }).join("");
 
-    const html = `
+    const contentElement = pdfWindow.document.getElementById("pdfContent");
+    contentElement.innerHTML = `
       <h1>${esc(exam.title || "اختبار الرياضيات")}</h1>
       <p class="subtitle">الاسم واللقب: ........................................　 القسم: ................　 التاريخ: ................</p>
       ${mcqHtml}${imageHtml}
     `;
 
-    printWindow.document.body.innerHTML = html;
-    const images = Array.from(printWindow.document.images);
-    await Promise.all(images.map(img => img.complete ? Promise.resolve() : new Promise(resolve => {
-      img.onload = resolve;
-      img.onerror = resolve;
-    })));
+    // Wait for question images and mathematical notation before rendering the PDF.
+    await Promise.all(Array.from(contentElement.images).map(img => {
+      if (img.complete) return Promise.resolve();
+      return new Promise(resolve => {
+        img.onload = resolve;
+        img.onerror = resolve;
+      });
+    }));
 
-    const startPrint = () => printWindow.print();
-    if (printWindow.MathJax?.typesetPromise) {
-      try { await printWindow.MathJax.typesetPromise(); } catch (error) { console.warn("MathJax print rendering:", error); }
+    if (pdfWindow.MathJax?.typesetPromise) {
+      try { await pdfWindow.MathJax.typesetPromise(); }
+      catch (error) { console.warn("MathJax PDF rendering:", error); }
     }
-    setTimeout(startPrint, 500);
+
+    // Load html2pdf in the temporary document; it creates and downloads a real PDF.
+    await new Promise((resolve, reject) => {
+      const script = pdfWindow.document.createElement("script");
+      script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js";
+      script.onload = resolve;
+      script.onerror = () => reject(new Error("تعذر تحميل أداة إنشاء PDF. تحقق من اتصال الإنترنت ثم أعد المحاولة."));
+      pdfWindow.document.head.appendChild(script);
+    });
+
+    const safeName = String(exam.title || "وظيفة").replace(/[\\/:*?"<>|]/g, "-").trim() || "وظيفة";
+    await pdfWindow.html2pdf().set({
+      margin: [10, 10, 12, 10],
+      filename: safeName + ".pdf",
+      image: { type: "jpeg", quality: 0.98 },
+      html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff", logging: false },
+      jsPDF: { unit: "mm", format: "a4", orientation: "portrait" },
+      pagebreak: { mode: ["css", "legacy"], avoid: [".question"] }
+    }).from(contentElement).save();
+
+    setTimeout(() => pdfWindow.close(), 1200);
+    notice("تم تنزيل ملف PDF بنجاح.");
   } catch (error) {
-    printWindow.document.body.innerHTML = "<p dir='rtl'>تعذر إنشاء نسخة الاختبار: " + esc(error.message) + "</p>";
     console.error("Exam PDF export error:", error);
+    try {
+      pdfWindow.document.body.innerHTML = "<p dir='rtl'>تعذر إنشاء ملف PDF: " + esc(error.message) + "</p>";
+    } catch (_) {}
     notice("تعذر إنشاء PDF الاختبار: " + error.message);
+  } finally {
+    if (exportButton) {
+      exportButton.disabled = false;
+      exportButton.textContent = originalLabel;
+    }
   }
 }
 
