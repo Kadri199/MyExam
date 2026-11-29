@@ -12,11 +12,14 @@ import {
   onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
+import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
+const functions = getFunctions(app, "us-central1");
+const deleteStudentAccountSecure = httpsCallable(functions, "deleteStudentAccount");
 const $ = id => document.getElementById(id);
 
 let quiz = null;
@@ -453,10 +456,10 @@ async function deleteStudentAccount(uid, button) {
 
   const label = pupil.name || "هذا التلميذ";
   const confirmed = confirm(
-    "حذف حساب التلميذ وبياناته من Firestore نهائياً؟\\n\\n" +
+    "حذف حساب التلميذ نهائياً من Firebase؟\\n\\n" +
     "الاسم: " + label + "\\n" +
     "القسم: " + String(pupil.studentClass || "").replace("Class ", "1م") + "\\n\\n" +
-    "سيتم حذف ملف التلميذ، وجميع مشاركاته وصور الحلول، وسجلات ترتيبه، ورموز إشعارات أجهزته من Firestore.\\n" +
+    "سيتم حذف حساب تسجيل الدخول من Firebase Authentication، وملفه وجميع مشاركاته وصور الحلول وسجلات الترتيب ورموز الإشعارات من Firestore.\\n" +
     "لا يمكن التراجع عن هذه العملية.\\n\\nهل تريد المتابعة؟"
   );
   if (!confirmed) return;
@@ -464,48 +467,19 @@ async function deleteStudentAccount(uid, button) {
   button.disabled = true;
   button.textContent = "…";
   try {
-    // Find every exam attempt belonging to this student.
-    const submissionsSnap = await getDocs(query(
-      collection(db, "submissions"), where("studentUid", "==", uid)
-    ));
-    const submissionRefs = new Map(submissionsSnap.docs.map(item => [item.id, item.ref]));
-
-    // Include the legacy single-record format, if one exists.
-    const legacySubmission = await getDoc(doc(db, "submissions", uid));
-    if (legacySubmission.exists()) submissionRefs.set(uid, legacySubmission.ref);
-
-    for (const [submissionId, submissionRef] of submissionRefs) {
-      const imagesSnap = await getDocs(collection(db, "submissions", submissionId, "images"));
-      for (const imageDoc of imagesSnap.docs) await deleteDoc(imageDoc.ref);
-      await deleteDoc(submissionRef);
-    }
-
-    // Remove every ranking row for this student, including the legacy row.
-    const rankingsSnap = await getDocs(query(
-      collection(db, "publicRankings"), where("studentUid", "==", uid)
-    ));
-    const rankingRefs = new Map(rankingsSnap.docs.map(item => [item.id, item.ref]));
-    const legacyRanking = await getDoc(doc(db, "publicRankings", uid));
-    if (legacyRanking.exists()) rankingRefs.set(uid, legacyRanking.ref);
-    for (const rankingRef of rankingRefs.values()) await deleteDoc(rankingRef);
-
-    // Remove this student's registered push-notification device tokens.
-    const devicesSnap = await getDocs(query(
-      collection(db, "pushDevices"), where("uid", "==", uid)
-    ));
-    for (const device of devicesSnap.docs) await deleteDoc(device.ref);
-
-    // Delete the profile last, after related Firestore records are removed.
-    await deleteDoc(doc(db, "studentProfiles", uid));
+    // The callable Cloud Function verifies the teacher identity and performs
+    // the complete deletion with the Firebase Admin SDK.
+    await deleteStudentAccountSecure({ uid });
 
     studentProfiles = studentProfiles.filter(p => p.id !== uid);
     submissions = submissions.filter(s => s.studentUid !== uid);
     renderStudentPins();
     renderClassRanking();
-    notice("تم حذف ملف التلميذ وجميع مشاركاته وصور الحلول وترتيبه ورموز إشعاراته من Firestore بنجاح. ملاحظة: حساب تسجيل الدخول نفسه في Firebase Authentication لا يُحذف من هذه الصفحة.");
+    notice("تم حذف حساب التلميذ نهائياً من Firebase Authentication وFirestore.");
   } catch (error) {
-    console.error("Student account deletion error:", error);
-    notice("تعذر إكمال الحذف: " + error.message + ". تحقق من قواعد Firestore.");
+    console.error("Secure student account deletion error:", error);
+    const message = error?.message || "حدث خطأ غير معروف";
+    notice("تعذر حذف الحساب: " + message);
     button.disabled = false;
     button.textContent = "🗑️";
   }
