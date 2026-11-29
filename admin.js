@@ -421,7 +421,7 @@ async function loadStudentPins() {
     renderStudentPins();
   } catch (error) {
     console.error("Student PIN list error:", error);
-    $("studentPinsBody").innerHTML = '<tr><td colspan="3">تعذر تحميل قائمة الرموز. تحقق من صلاحيات قاعدة البيانات.</td></tr>';
+    $("studentPinsBody").innerHTML = '<tr><td colspan="4">تعذر تحميل قائمة الرموز. تحقق من صلاحيات قاعدة البيانات.</td></tr>';
   }
 }
 
@@ -450,12 +450,13 @@ function renderStudentPins() {
 async function deleteStudentAccount(uid, button) {
   const pupil = studentProfiles.find(p => p.id === uid);
   if (!pupil) return;
+
   const label = pupil.name || "هذا التلميذ";
   const confirmed = confirm(
-    "حذف حساب التلميذ نهائياً؟\\n\\n" +
+    "حذف حساب التلميذ وبياناته من Firestore نهائياً؟\\n\\n" +
     "الاسم: " + label + "\\n" +
     "القسم: " + String(pupil.studentClass || "").replace("Class ", "1م") + "\\n\\n" +
-    "سيتم حذف ملفه من Firestore، وجميع مشاركاته وصور الحلول، وسجلات ترتيبه العام.\\n" +
+    "سيتم حذف ملف التلميذ، وجميع مشاركاته وصور الحلول، وسجلات ترتيبه، ورموز إشعارات أجهزته من Firestore.\\n" +
     "لا يمكن التراجع عن هذه العملية.\\n\\nهل تريد المتابعة؟"
   );
   if (!confirmed) return;
@@ -463,29 +464,45 @@ async function deleteStudentAccount(uid, button) {
   button.disabled = true;
   button.textContent = "…";
   try {
+    // Find every exam attempt belonging to this student.
     const submissionsSnap = await getDocs(query(
       collection(db, "submissions"), where("studentUid", "==", uid)
     ));
-    for (const submission of submissionsSnap.docs) {
-      const imagesSnap = await getDocs(collection(db, "submissions", submission.id, "images"));
+    const submissionRefs = new Map(submissionsSnap.docs.map(item => [item.id, item.ref]));
+
+    // Include the legacy single-record format, if one exists.
+    const legacySubmission = await getDoc(doc(db, "submissions", uid));
+    if (legacySubmission.exists()) submissionRefs.set(uid, legacySubmission.ref);
+
+    for (const [submissionId, submissionRef] of submissionRefs) {
+      const imagesSnap = await getDocs(collection(db, "submissions", submissionId, "images"));
       for (const imageDoc of imagesSnap.docs) await deleteDoc(imageDoc.ref);
-      await deleteDoc(submission.ref);
+      await deleteDoc(submissionRef);
     }
 
+    // Remove every ranking row for this student, including the legacy row.
     const rankingsSnap = await getDocs(query(
       collection(db, "publicRankings"), where("studentUid", "==", uid)
     ));
-    for (const ranking of rankingsSnap.docs) await deleteDoc(ranking.ref);
+    const rankingRefs = new Map(rankingsSnap.docs.map(item => [item.id, item.ref]));
+    const legacyRanking = await getDoc(doc(db, "publicRankings", uid));
+    if (legacyRanking.exists()) rankingRefs.set(uid, legacyRanking.ref);
+    for (const rankingRef of rankingRefs.values()) await deleteDoc(rankingRef);
 
-    // Also remove the legacy ranking document used by the original single-test setup.
-    await deleteDoc(doc(db, "publicRankings", uid));
+    // Remove this student's registered push-notification device tokens.
+    const devicesSnap = await getDocs(query(
+      collection(db, "pushDevices"), where("uid", "==", uid)
+    ));
+    for (const device of devicesSnap.docs) await deleteDoc(device.ref);
+
+    // Delete the profile last, after related Firestore records are removed.
     await deleteDoc(doc(db, "studentProfiles", uid));
 
     studentProfiles = studentProfiles.filter(p => p.id !== uid);
     submissions = submissions.filter(s => s.studentUid !== uid);
     renderStudentPins();
-    if (typeof renderClassRanking === "function") renderClassRanking();
-    notice("تم حذف بيانات التلميذ ومشاركاته وترتيبه من Firestore. حساب تسجيل الدخول في Firebase Authentication لم يُحذف.");
+    renderClassRanking();
+    notice("تم حذف ملف التلميذ وجميع مشاركاته وصور الحلول وترتيبه ورموز إشعاراته من Firestore بنجاح. ملاحظة: حساب تسجيل الدخول نفسه في Firebase Authentication لا يُحذف من هذه الصفحة.");
   } catch (error) {
     console.error("Student account deletion error:", error);
     notice("تعذر إكمال الحذف: " + error.message + ". تحقق من قواعد Firestore.");
