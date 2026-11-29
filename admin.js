@@ -359,45 +359,72 @@ async function exportSelectedExamPdf() {
       catch (error) { console.warn("MathJax PDF rendering:", error); }
     }
 
-    // Load html2pdf in the temporary document; it creates and downloads a real PDF.
-    await new Promise((resolve, reject) => {
+    // Use html2canvas + jsPDF directly. This avoids html2pdf.js,
+    // whose worker chain can fail with "undefined is not iterable".
+    const loadPdfScript = (src, label) => new Promise((resolve, reject) => {
       const script = pdfWindow.document.createElement("script");
-      script.src = "https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.2/html2pdf.bundle.min.js";
+      script.src = src;
       script.onload = resolve;
-      script.onerror = () => reject(new Error("تعذر تحميل أداة إنشاء PDF. تحقق من اتصال الإنترنت ثم أعد المحاولة."));
+      script.onerror = () => reject(new Error("تعذر تحميل " + label + ". تحقق من اتصال الإنترنت ثم أعد المحاولة."));
       pdfWindow.document.head.appendChild(script);
     });
 
-    const safeName = String(exam.title || "وظيفة").replace(/[\\/:*?"<>|]/g, "-").trim() || "وظيفة";
-    const html2pdfFactory = pdfWindow.html2pdf;
-    if (typeof html2pdfFactory !== "function") {
-      throw new Error("لم يتم تحميل مكتبة إنشاء PDF بشكل صحيح.");
+    await loadPdfScript(
+      "https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js",
+      "أداة تجهيز صفحات PDF"
+    );
+    await loadPdfScript(
+      "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+      "مكتبة حفظ PDF"
+    );
+
+    if (typeof pdfWindow.html2canvas !== "function" ||
+        typeof pdfWindow.jspdf?.jsPDF !== "function") {
+      throw new Error("لم يتم تحميل أدوات إنشاء PDF بشكل صحيح.");
     }
 
-    // Use the library's basic, stable options. Complex page-break selectors
-    // are unnecessary here and can trigger iterable errors in some browsers.
-    const pdfWorker = html2pdfFactory().set({
-      margin: 10,
-      filename: safeName + ".pdf",
-      html2canvas: {
-        scale: 2,
-        useCORS: true,
-        backgroundColor: "#ffffff",
-        logging: false,
-        allowTaint: false
-      },
-      jsPDF: {
-        unit: "mm",
-        format: "a4",
-        orientation: "portrait"
-      }
+    // Render the exam as a canvas, then add page-sized slices to jsPDF.
+    const canvas = await pdfWindow.html2canvas(contentElement, {
+      scale: 1.5,
+      useCORS: true,
+      allowTaint: false,
+      backgroundColor: "#ffffff",
+      logging: false,
+      windowWidth: Math.max(contentElement.scrollWidth, 800)
     });
 
-    if (!pdfWorker || typeof pdfWorker.from !== "function" || typeof pdfWorker.save !== "function") {
-      throw new Error("تعذر تهيئة أداة تحويل الاختبار إلى PDF.");
+    if (!canvas || !canvas.width || !canvas.height) {
+      throw new Error("تعذر تحويل محتوى الاختبار إلى صفحات.");
     }
 
-    await pdfWorker.from(contentElement).save();
+    const { jsPDF } = pdfWindow.jspdf;
+    const pdf = new jsPDF({ orientation: "portrait", unit: "mm", format: "a4", compress: true });
+    const margin = 10;
+    const pageWidth = 210 - margin * 2;
+    const pageHeight = 297 - margin * 2;
+    const sliceHeight = Math.floor(canvas.width * pageHeight / pageWidth);
+    let pageIndex = 0;
+
+    for (let y = 0; y < canvas.height; y += sliceHeight) {
+      const currentHeight = Math.min(sliceHeight, canvas.height - y);
+      const pageCanvas = pdfWindow.document.createElement("canvas");
+      pageCanvas.width = canvas.width;
+      pageCanvas.height = currentHeight;
+      const context = pageCanvas.getContext("2d");
+      if (!context) throw new Error("تعذر تجهيز صفحة PDF.");
+      context.fillStyle = "#ffffff";
+      context.fillRect(0, 0, pageCanvas.width, pageCanvas.height);
+      context.drawImage(canvas, 0, y, canvas.width, currentHeight, 0, 0, canvas.width, currentHeight);
+
+      if (pageIndex > 0) pdf.addPage();
+      const imageData = pageCanvas.toDataURL("image/jpeg", 0.92);
+      const renderedHeight = currentHeight * pageWidth / canvas.width;
+      pdf.addImage(imageData, "JPEG", margin, margin, pageWidth, renderedHeight, undefined, "FAST");
+      pageIndex++;
+    }
+
+    const safeName = String(exam.title || "وظيفة").replace(/[\\/:*?"<>|]/g, "-").trim() || "وظيفة";
+    pdf.save(safeName + ".pdf");
 
     notice("تم تنزيل ملف PDF بنجاح.");
     setTimeout(() => pdfWindow.close(), 1200);
