@@ -288,7 +288,7 @@ async function exportSelectedExamPdf() {
         .question-title { font-weight:bold; margin-bottom:7px; }
         .choice { margin:4px 0; padding-right:12px; }
         .geometry-image { display:block; max-width:100%; max-height:430px; object-fit:contain; margin:12px auto; }
-        .question-text { white-space:normal; overflow-wrap:anywhere; }
+        .question-text { white-space:normal; overflow-wrap:anywhere; }\n        mjx-container { direction:ltr; unicode-bidi:isolate; }\n        mjx-container[display="true"] { display:block; text-align:center; margin:8px 0; }
       </style>
     </head><body><div id="pdfContent"><p>جارٍ تحميل الاختبار...</p></div></body></html>
   `);
@@ -344,7 +344,7 @@ async function exportSelectedExamPdf() {
 
     // Load MathJax explicitly and wait for it so formulas are rendered before PDF capture.
     pdfWindow.MathJax = {
-      tex: { inlineMath: [["\\\\(","\\\\)"], ["\\\\[","\\\\]"]] },
+      tex: { inlineMath: [["\\(","\\)"], ["\\[","\\]"]] },
       options: { skipHtmlTags: ["script", "noscript", "style", "textarea", "pre"] }
     };
     await new Promise(resolve => {
