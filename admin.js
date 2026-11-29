@@ -334,7 +334,7 @@ async function exportSelectedExamPdf() {
     `;
 
     // Wait for question images and mathematical notation before rendering the PDF.
-    await Promise.all(Array.from(contentElement.images).map(img => {
+    await Promise.all(Array.from(contentElement.querySelectorAll("img")).map(img => {
       if (img.complete) return Promise.resolve();
       return new Promise(resolve => {
         img.onload = resolve;
