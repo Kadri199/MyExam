@@ -12,14 +12,11 @@ import {
   onAuthStateChanged, signOut
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
-import { getFunctions, httpsCallable } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-functions.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
-const functions = getFunctions(app, "us-central1");
-const deleteStudentAccountSecure = httpsCallable(functions, "deleteStudentAccount");
 const $ = id => document.getElementById(id);
 
 let quiz = null;
@@ -456,10 +453,11 @@ async function deleteStudentAccount(uid, button) {
 
   const label = pupil.name || "هذا التلميذ";
   const confirmed = confirm(
-    "حذف حساب التلميذ نهائياً من Firebase؟\\n\\n" +
+    "طلب حذف حساب التلميذ نهائياً؟\\n\\n" +
     "الاسم: " + label + "\\n" +
     "القسم: " + String(pupil.studentClass || "").replace("Class ", "1م") + "\\n\\n" +
-    "سيتم حذف حساب تسجيل الدخول من Firebase Authentication، وملفه وجميع مشاركاته وصور الحلول وسجلات الترتيب ورموز الإشعارات من Firestore.\\n" +
+    "سيتم حذف حساب تسجيل الدخول وملفه ومشاركاته وصور الحلول وترتيبه ورموز إشعاراته.\\n" +
+    "يُنفّذ الحذف تلقائياً عبر خادم GitHub الآمن خلال دقائق قليلة.\\n" +
     "لا يمكن التراجع عن هذه العملية.\\n\\nهل تريد المتابعة؟"
   );
   if (!confirmed) return;
@@ -467,19 +465,50 @@ async function deleteStudentAccount(uid, button) {
   button.disabled = true;
   button.textContent = "…";
   try {
-    // The callable Cloud Function verifies the teacher identity and performs
-    // the complete deletion with the Firebase Admin SDK.
-    await deleteStudentAccountSecure({ uid });
+    const requestRef = doc(db, "accountDeletionRequests", uid);
+    const existing = await getDoc(requestRef);
+    if (existing.exists() && ["pending", "processing"].includes(existing.data().status)) {
+      notice("طلب حذف هذا الحساب قيد التنفيذ بالفعل.");
+      return;
+    }
 
-    studentProfiles = studentProfiles.filter(p => p.id !== uid);
-    submissions = submissions.filter(s => s.studentUid !== uid);
-    renderStudentPins();
-    renderClassRanking();
-    notice("تم حذف حساب التلميذ نهائياً من Firebase Authentication وFirestore.");
+    await setDoc(requestRef, {
+      uid,
+      status: "pending",
+      requestedBy: auth.currentUser.uid,
+      createdAt: serverTimestamp()
+    });
+
+    notice("تم إرسال طلب الحذف الآمن. سيُحذف الحساب وبياناته تلقائياً خلال دقائق.");
+    // Check periodically for the server-side worker to finish the request.
+    const checkCompletion = async () => {
+      try {
+        const statusSnap = await getDoc(requestRef);
+        const status = statusSnap.exists() ? statusSnap.data().status : "";
+        if (status === "completed") {
+          studentProfiles = studentProfiles.filter(p => p.id !== uid);
+          submissions = submissions.filter(s => s.studentUid !== uid);
+          renderStudentPins();
+          renderClassRanking();
+          notice("تم حذف حساب التلميذ نهائياً من Firebase Authentication وFirestore.");
+          return;
+        }
+        if (status === "failed") {
+          notice("تعذر حذف الحساب آلياً: " + (statusSnap.data().error || "راجع سجلات GitHub Actions."));
+          button.disabled = false;
+          button.textContent = "🗑️";
+          return;
+        }
+        window.setTimeout(checkCompletion, 10000);
+      } catch (error) {
+        console.warn("Account deletion status check:", error);
+        window.setTimeout(checkCompletion, 15000);
+      }
+    };
+    window.setTimeout(checkCompletion, 10000);
   } catch (error) {
-    console.error("Secure student account deletion error:", error);
-    const message = error?.message || "حدث خطأ غير معروف";
-    notice("تعذر حذف الحساب: " + message);
+    console.error("Secure deletion request error:", error);
+    notice("تعذر إرسال طلب الحذف: " + (error.message || "خطأ غير معروف"));
     button.disabled = false;
     button.textContent = "🗑️";
   }
