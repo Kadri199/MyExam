@@ -49,6 +49,21 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+    // Teacher-only queue consumed by the existing scheduled GitHub Actions worker.
+    // The browser can request deletion but cannot perform or mark it complete.
+    match /accountDeletionRequests/{studentUid} {
+      allow create: if isTeacher()
+        && request.auth.uid == request.resource.data.requestedBy
+        && request.resource.data.uid == studentUid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.keys().hasOnly([
+          'uid', 'status', 'requestedBy', 'createdAt'
+        ]);
+      allow read: if isTeacher();
+      allow update, delete: if false;
+    }
+
     match /announcements/{announcementId} {
       // Announcements are public so pupils can read them before signing in.
       allow read: if true;
