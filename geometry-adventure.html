@@ -361,8 +361,9 @@ $("saveForm").addEventListener("submit",async e=>{
  if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. يمكنك بدء مغامرة جديدة، وستبقى أفضل نتيجة محفوظة على هاتفك.";return;}
  $("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ تسجيل نتيجتك...";
  try{
+  const leaderboardScore=Number(Math.max(state.best||0,state.pendingScore||0,state.score||0));
   await fbAddDoc(fbCollection(db,"geometryAdventureScores"),{
-   name,score:Number(state.pendingScore||state.score),stage:Number(state.stage),best:Number(state.best),
+   name,score:leaderboardScore,stage:Number(state.stage),best:leaderboardScore,
    createdAt:fbServerTimestamp()
   });
   state.playerName=name;persist();
