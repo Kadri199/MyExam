@@ -77,7 +77,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
     <div class="stat">الرتبة<strong id="rankName">مبتدئ</strong></div>
   </div>
   <div style="text-align:center;font-weight:800">القلوب المتبقية</div>
-  <div class="hearts" id="hearts" aria-label="خمسة قلوب">❤️ ❤️ ❤️ ❤️ ❤️</div>
+  <div class="hearts" id="hearts" aria-label="ثلاثة قلوب">❤️ ❤️ ❤️</div>
   <div class="stage-caption"><span id="stageProgressText">التقدم نحو المرحلة التالية</span><strong id="nextTarget">100 نقطة</strong></div>
   <div class="stagebar"><div id="stageProgress"></div></div>
   <div class="stage-list" id="stageList"></div>
@@ -95,7 +95,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
 
 <section class="card hidden" id="gameOverCard">
   <div style="font-size:3rem;text-align:center">💔 🏁</div>
-  <h2 style="text-align:center">انتهت القلوب الخمسة!</h2>
+  <h2 style="text-align:center">انتهت القلوب الثلاثة!</h2>
   <p class="sub" style="text-align:center" id="gameOverText"></p>
   <p class="sub" style="text-align:center">سجّل اسمك لإضافة نتيجتك إلى لوحة أفضل 10 أبطال.</p>
   <form id="saveForm">
@@ -271,7 +271,7 @@ let locked = false;
 let timer = null;
 
 function defaultState(){
- return {score:0,hearts:5,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0};
+ return {score:0,hearts:3,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0};
 }
 function loadState(){
  try{
@@ -301,7 +301,7 @@ function updateUI(){
  $("score").textContent=state.score.toLocaleString("ar-DZ");
  $("stageNumber").textContent=state.stage+" / 5";
  $("rankName").textContent=rankFor(state.score);
- $("hearts").innerHTML=Array.from({length:5},(_,i)=>'<span class="heart '+(i>=state.hearts?'lost':'')+'">❤️</span>').join("");
+ $("hearts").innerHTML=Array.from({length:3},(_,i)=>'<span class="heart '+(i>=state.hearts?'lost':'')+'">❤️</span>').join("");
  $("hearts").setAttribute("aria-label",state.hearts+" قلوب متبقية");
  const next=state.stage<5?thresholds[state.stage]:null;
  if(next!==null){
@@ -416,7 +416,7 @@ function showGameOver(){
  $("saveBtn").disabled=false;
 }
 function resetRun(){
- state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;
+ state.score=0;state.hearts=3;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;
  persist();
  $("gameOverCard").classList.add("hidden");
  $("gameCard").classList.remove("hidden");
