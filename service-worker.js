@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "my-exam-v46";
+const CACHE_NAME = "my-exam-v47";
 
 const FILES_TO_CACHE = [
   "./",
@@ -76,8 +76,17 @@ kadriMessaging.onBackgroundMessage(payload => {
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
-  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(list => {
-    for (const client of list) if ("focus" in client) return client.focus();
-    return clients.openWindow("./");
+  const requestedUrl = event.notification.data?.url || "./";
+  const targetUrl = new URL(requestedUrl, self.location.origin);
+  if (targetUrl.origin !== self.location.origin) targetUrl.href = self.location.origin + "/";
+  event.waitUntil(clients.matchAll({ type: "window", includeUncontrolled: true }).then(async list => {
+    for (const client of list) {
+      if ("focus" in client) {
+        await client.focus();
+        if ("navigate" in client) await client.navigate(targetUrl.href);
+        return;
+      }
+    }
+    return clients.openWindow(targetUrl.href);
   }));
 });
