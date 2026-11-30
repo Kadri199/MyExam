@@ -318,7 +318,7 @@ function auditDiagramQuestions(){
   if(!item.diagram) return;
   const svg=diagramSvgs[item.diagram];
   if(!svg){issues.push(`Question ${index+1}: missing diagram "${item.diagram}"`);return;}
-  const textLabels=[...svg.matchAll(/<text\\b[^>]*>([\\s\\S]*?)<\\/text>/g)].map(m=>m[1].replace(/<[^>]*>/g,"")).join(" ");
+  const textLabels=[...svg.matchAll(/<text\b[^>]*>([\s\S]*?)<\/text>/g)].map(m=>m[1].replace(/<[^>]*>/g,"")).join(" ");
   const visible=new Set(textLabels.match(/[A-Z]/g)||[]);
   const referenced=new Set([item.q,item.a,...item.w,item.e].join(" ").match(/[A-Z]/g)||[]);
   const missing=[...referenced].filter(letter=>!visible.has(letter));
