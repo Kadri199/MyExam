@@ -117,10 +117,6 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
 <footer>Kadri_Class — المعرفة تصنع التميز</footer>
 
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { firebaseConfig } from "./firebase-config.js";
-
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = "kadri_geometry_adventure_v1";
 const LEADER_CACHE = "kadri_geometry_top10_v1";
@@ -196,8 +192,24 @@ const stageQuestions = [
 ]
 ];
 
-let app, db, firebaseReady=false;
-try{app=initializeApp(firebaseConfig);db=getFirestore(app);firebaseReady=true;}catch(err){console.warn("Firebase unavailable",err);}
+let db=null, firebaseReady=false;
+let fbCollection,fbAddDoc,fbGetDocs,fbQuery,fbOrderBy,fbLimit,fbServerTimestamp;
+async function setupFirebase(){
+ try{
+  const [appModule,storeModule,configModule]=await Promise.all([
+   import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+   import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
+   import("./firebase-config.js")
+  ]);
+  const app=appModule.initializeApp(configModule.firebaseConfig);
+  db=storeModule.getFirestore(app);
+  fbCollection=storeModule.collection;fbAddDoc=storeModule.addDoc;fbGetDocs=storeModule.getDocs;
+  fbQuery=storeModule.query;fbOrderBy=storeModule.orderBy;fbLimit=storeModule.limit;
+  fbServerTimestamp=storeModule.serverTimestamp;
+  firebaseReady=true;
+  loadTopPlayers();
+ }catch(err){console.warn("Leaderboard unavailable; local play remains enabled.",err);}
+}
 
 let state = loadState();
 let currentQuestion = null;
@@ -349,9 +361,9 @@ $("saveForm").addEventListener("submit",async e=>{
  if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. يمكنك بدء مغامرة جديدة، وستبقى أفضل نتيجة محفوظة على هاتفك.";return;}
  $("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ تسجيل نتيجتك...";
  try{
-  await addDoc(collection(db,"geometryAdventureScores"),{
+  await fbAddDoc(fbCollection(db,"geometryAdventureScores"),{
    name,score:Number(state.pendingScore||state.score),stage:Number(state.stage),best:Number(state.best),
-   createdAt:serverTimestamp()
+   createdAt:fbServerTimestamp()
   });
   state.playerName=name;persist();
   localStorage.setItem("kadri_geometry_player_name",name);
@@ -376,7 +388,7 @@ async function loadTopPlayers(){
  try{const cached=JSON.parse(localStorage.getItem(LEADER_CACHE)||"[]");if(Array.isArray(cached)&&cached.length)renderTopPlayers(cached);}catch(_){}
  if(!firebaseReady)return;
  try{
-  const snap=await getDocs(query(collection(db,"geometryAdventureScores"),orderBy("score","desc"),limit(10)));
+  const snap=await fbGetDocs(fbQuery(fbCollection(db,"geometryAdventureScores"),fbOrderBy("score","desc"),fbLimit(10)));
   const rows=snap.docs.map(doc=>{const d=doc.data();return {name:String(d.name||"بطل"),score:Number(d.score||0)};});
   renderTopPlayers(rows);
   try{localStorage.setItem(LEADER_CACHE,JSON.stringify(rows));}catch(_){}
@@ -390,7 +402,7 @@ function restore(){
  if(state.ended){showGameOver();}else{renderQuestion();}
 }
 restore();
-loadTopPlayers();
+setupFirebase();
 </script>
 </body>
 </html>
