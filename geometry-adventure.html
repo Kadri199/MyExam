@@ -130,7 +130,7 @@ const stageNames = [
   "مملكة المساحة والمحيط"
 ];
 const stageShort = ["النقاط","الإنشاءات","الأشكال","الدائرة","المساحة"];
-const thresholds = [0,100,250,450,700];
+const thresholds = [0,150,300,500,750];
 const stageQuestions = [
 [
 {q:"ما الذي يمثّل موضعاً فقط دون طول أو عرض؟",a:"النقطة",w:["المستقيم","القطعة المستقيمة"],e:"النقطة تحدد موضعاً."},
@@ -333,7 +333,7 @@ let locked = false;
 let timer = null;
 
 function defaultState(){
- return {score:0,hearts:3,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0};
+ return {score:0,hearts:3,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0,thresholdVersion:2};
 }
 function loadState(){
  try{
@@ -341,6 +341,17 @@ function loadState(){
   if(!raw||typeof raw!=="object")return defaultState();
   const restored={...defaultState(),...raw,seenQuestions:raw.seenQuestions||{},answerSlot:Number.isInteger(raw.answerSlot)?raw.answerSlot:0};
   if(!Number.isInteger(raw.checkpointStage)||!Number.isInteger(raw.checkpointScore)){restored.checkpointStage=restored.stage;restored.checkpointScore=thresholds[restored.stage-1]||0;}
+  // Recalibrate existing saved runs once for the higher stage thresholds.
+  if(restored.thresholdVersion!==2){
+   const recalculatedStage=stageFor(restored.score);
+   restored.stage=recalculatedStage;
+   restored.unlocked=recalculatedStage;
+   restored.checkpointStage=recalculatedStage;
+   restored.checkpointScore=thresholds[recalculatedStage-1]||0;
+   restored.stageCorrect=0;
+   restored.questionNo=1;
+   restored.thresholdVersion=2;
+  }
   return restored;
  }catch(_){return defaultState();}
 }
@@ -480,7 +491,7 @@ function showGameOver(){
  $("saveBtn").disabled=false;
 }
 function resetRun(){
- state.score=0;state.hearts=3;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;
+ state.score=0;state.hearts=3;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;state.thresholdVersion=2;
  persist();
  $("gameOverCard").classList.add("hidden");
  $("gameCard").classList.remove("hidden");
