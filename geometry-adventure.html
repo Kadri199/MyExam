@@ -77,10 +77,6 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
     <div class="stat">المرحلة الحالية<strong id="stageNumber">1 / 5</strong></div>
     <div class="stat">الرتبة<strong id="rankName">مبتدئ</strong></div>
   </div>
-  <div style="text-align:center;font-weight:800">القلوب المتبقية</div>
-  <div class="hearts" id="hearts" aria-label="ثلاثة قلوب">❤️ ❤️ ❤️</div>
-  <div class="stage-caption"><span id="stageProgressText">التقدم نحو المرحلة التالية</span><strong id="nextTarget">100 نقطة</strong></div>
-  <div class="stagebar"><div id="stageProgress"></div></div>
   <div class="stage-list" id="stageList"></div>
   <p class="sub" style="text-align:center;font-size:.82rem">كل إجابة صحيحة = 10 نقاط. بعد فتح العوالم الخمسة، تستمر المغامرة بلا نهاية!</p>
 </section>
@@ -88,6 +84,12 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
 <section class="card question-card" id="gameCard">
   <span class="stage-label" id="stageLabel">المرحلة الأولى: مملكة النقاط والمستقيمات</span>
   <p class="sub" id="questionCounter">التحدي 1</p>
+  <div class="question-status" style="margin:4px auto 12px;max-width:650px">
+    <div class="stage-caption"><span id="stageProgressText">التقدم نحو المرحلة التالية</span><strong id="nextTarget">100 نقطة</strong></div>
+    <div class="stagebar" style="margin:5px 0 8px"><div id="stageProgress"></div></div>
+    <div style="text-align:center;font-weight:800;font-size:.85rem">القلوب المتبقية</div>
+    <div class="hearts" id="hearts" aria-label="ثلاثة قلوب" style="margin:3px 0">❤️ ❤️ ❤️</div>
+  </div>
   <div class="question" id="questionText">جارٍ إعداد التحدي...</div>
   <div class="diagram-box hidden" id="questionDiagram" aria-label="رسم هندسي للسؤال"></div>
   <div class="options" id="options"></div>
