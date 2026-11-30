@@ -35,6 +35,7 @@ h2{font-size:1.25rem;margin:0 0 12px;color:var(--navy)}
 .question-card{text-align:center}
 .stage-label{display:inline-block;background:#dbeafe;color:#1d4ed8;padding:7px 13px;border-radius:30px;font-weight:800;font-size:.9rem}
 .question{font-size:clamp(1.25rem,5vw,1.8rem);font-weight:900;line-height:1.8;margin:18px 0;color:#0f172a}
+.diagram-box{max-width:520px;margin:12px auto 18px;padding:10px;background:#f8fafc;border:2px solid #bfdbfe;border-radius:16px}.diagram-box svg{display:block;width:100%;height:auto;max-height:240px}.diagram-box text{font-family:Tahoma,Arial,sans-serif;font-size:16px;fill:#0f172a}.diagram-box .shape{fill:#dbeafe;stroke:#1d4ed8;stroke-width:3}.diagram-box .line{stroke:#1d4ed8;stroke-width:3;fill:none}.diagram-box .mark{stroke:#dc2626;stroke-width:2.5;fill:none}
 .options{display:grid;grid-template-columns:1fr;gap:10px;max-width:650px;margin:0 auto}
 .option{border:2px solid #cbd5e1;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px 12px;font-size:1.05rem;font-weight:700;cursor:pointer;text-align:center;min-height:54px}
 .option:active{transform:scale(.99)}
@@ -88,6 +89,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
   <span class="stage-label" id="stageLabel">المرحلة الأولى: مملكة النقاط والمستقيمات</span>
   <p class="sub" id="questionCounter">التحدي 1</p>
   <div class="question" id="questionText">جارٍ إعداد التحدي...</div>
+  <div class="diagram-box hidden" id="questionDiagram" aria-label="رسم هندسي للسؤال"></div>
   <div class="options" id="options"></div>
   <div class="feedback" id="feedback" aria-live="polite"></div>
   <div class="actions"><button class="secondary" id="pauseBtn" type="button">حفظ النتائج والخروج</button></div>
@@ -246,6 +248,66 @@ const bonusQuestions = [
 ];
 bonusQuestions.forEach((items, i) => stageQuestions[i].push(...items));
 
+const illustratedQuestions = [
+[
+{q:"انظر إلى الشكل: ما اسم النقطة M؟",a:"منتصف القطعة [AB]",w:["طرف القطعة","نقطة خارج القطعة"],e:"تقع M على [AB] وتقسمها إلى جزأين متساويين.",diagram:"midpoint"},
+{q:"في الشكل، ما العلاقة بين المستقيمين d و e؟",a:"متوازيان",w:["متعامدان","متقاطعان"],e:"المستقيمان لهما الاتجاه نفسه ولا يلتقيان.",diagram:"parallel"},
+{q:"في الشكل، ما نوع العلاقة بين d و e؟",a:"متعامدان",w:["متوازيان","منطبقان"],e:"يتقاطع المستقيمان بزاوية قائمة.",diagram:"perpendicular"},
+{q:"ما عدد القطع المستقيمة التي تصل بين A وB في الشكل؟",a:"قطعة مستقيمة واحدة",w:["نصف مستقيم","مستقيمان"],e:"القطعة [AB] لها طرفان محددان.",diagram:"segment"},
+{q:"ما وضع النقاط A وB وC في الشكل؟",a:"نقاط مستقيمية",w:["تشكل مثلثاً","تقع على دائرة"],e:"النقاط الثلاث تقع على مستقيم واحد.",diagram:"collinear"}
+],
+[
+{q:"في الشكل، أي مستقيم يمثل العمود على d عند P؟",a:"المستقيم العمودي المار بـP",w:["المستقيم الموازي لـd","المستقيم المائل"],e:"العمود يمر بالنقطة P ويصنع زاوية قائمة مع d.",diagram:"perpendicular"},
+{q:"في الشكل، ما الخاصية التي تحققها M؟",a:"AM = MB",w:["AM أكبر من MB","M خارج [AB]"],e:"M منتصف القطعة، لذلك الجزآن متقايسان.",diagram:"midpoint"},
+{q:"أي رسم يوضح إنشاء مستقيم موازٍ للمستقيم d؟",a:"المستقيمان d و e لا يتقاطعان",w:["مستقيمان متعامدان","مستقيمان متقاطعان"],e:"المتوازيان لا يلتقيان مهما امتدا.",diagram:"parallel"},
+{q:"في الشكل، إذا كان AB = 6 سم وM منتصفه، فما طول AM؟",a:"3 سم",w:["6 سم","12 سم"],e:"AM يساوي نصف AB: 6 ÷ 2 = 3 سم.",diagram:"midpoint"},
+{q:"ما قياس الزاوية المعلّمة في الشكل؟",a:"90°",w:["45°","180°"],e:"علامة المربع الصغيرة تدل على زاوية قائمة.",diagram:"rightangle"}
+],
+[
+{q:"ما نوع المثلث المرسوم؟",a:"مثلث متساوي الساقين",w:["مثلث مختلف الأضلاع","مثلث متقايس الأضلاع"],e:"الضلعان AB وAC متقايسان.",diagram:"isosceles"},
+{q:"ما اسم الرباعي المرسوم؟",a:"مستطيل",w:["معين","شبه منحرف"],e:"للشكل أربع زوايا قائمة وأضلاع متقابلة متقايسة.",diagram:"rectangle"},
+{q:"ما اسم الشكل الذي له أربعة أضلاع متقايسة وأربع زوايا قائمة؟",a:"مربع",w:["معين غير مربع","مستطيل غير مربع"],e:"اجتماع تساوي الأضلاع والزوايا القائمة يميز المربع.",diagram:"square"},
+{q:"ما الخاصية الظاهرة في الشكل؟",a:"الأضلاع الأربعة متقايسة",w:["له أربع زوايا قائمة بالضرورة","له ثلاثة أضلاع"],e:"علامات التساوي على الأضلاع تدل على أنها متقايسة.",diagram:"rhombus"},
+{q:"ما نوع المثلث في الشكل حسب زواياه؟",a:"مثلث قائم",w:["مثلث حاد الزوايا","مثلث منفرج الزاوية"],e:"وجود علامة المربع يعني أن إحدى زواياه قائمة.",diagram:"righttriangle"}
+],
+[
+{q:"ما اسم النقطة O في الشكل؟",a:"مركز الدائرة",w:["نقطة من المحيط","رأس زاوية"],e:"O هي النقطة التي تتوسط الدائرة.",diagram:"circle"},
+{q:"ما اسم القطعة [OA] في الشكل؟",a:"نصف قطر",w:["قطر","وتر لا يمر بالمركز"],e:"نصف القطر يصل المركز بنقطة من الدائرة.",diagram:"radius"},
+{q:"ما اسم القطعة [AB] في الشكل؟",a:"قطر",w:["نصف قطر","قوس"],e:"القطر وتر يمر بمركز الدائرة.",diagram:"diameter"},
+{q:"أي قطعة في الشكل تمثل وتراً لا يمر بالمركز؟",a:"[CD]",w:["[AB] المار بالمركز","[OA]"],e:"الوتر يصل نقطتين من المحيط ولا يشترط أن يمر بالمركز.",diagram:"chord"},
+{q:"إذا كان نصف القطر في الشكل 4 سم، فما طول القطر؟",a:"8 سم",w:["4 سم","2 سم"],e:"القطر يساوي ضعف نصف القطر.",diagram:"radius"}
+],
+[
+{q:"مستطيل طوله 6 سم وعرضه 3 سم كما في الشكل. ما مساحته؟",a:"18 سم²",w:["18 سم","9 سم²"],e:"المساحة = الطول × العرض = 6 × 3 = 18 سم².",diagram:"rectdims"},
+{q:"ما محيط المستطيل المرسوم إذا كان طوله 5 سم وعرضه 2 سم؟",a:"14 سم",w:["10 سم","7 سم"],e:"المحيط = 2 × (5 + 2) = 14 سم.",diagram:"rectdims2"},
+{q:"مثلث قائم ضلعا قائمته 8 سم و4 سم. ما مساحته؟",a:"16 سم²",w:["32 سم²","12 سم²"],e:"المساحة = (8 × 4) ÷ 2 = 16 سم².",diagram:"righttriangle"},
+{q:"في الشكل، ما عدد الزوايا القائمة في المستطيل؟",a:"أربع زوايا قائمة",w:["زاويتان","زاوية واحدة"],e:"كل مستطيل له أربع زوايا قائمة.",diagram:"rectangle"},
+{q:"مربع طول ضلعه 4 سم كما في الشكل. ما محيطه؟",a:"16 سم",w:["8 سم","16 سم²"],e:"محيط المربع = 4 × طول الضلع = 4 × 4 = 16 سم.",diagram:"square"}
+]
+];
+illustratedQuestions.forEach((items,i)=>stageQuestions[i].push(...items));
+
+const diagramSvgs = {
+midpoint:'<svg viewBox="0 0 360 130" role="img"><path class="line" d="M45 72H315"/><circle cx="45" cy="72" r="4" fill="#1d4ed8"/><circle cx="180" cy="72" r="4" fill="#dc2626"/><circle cx="315" cy="72" r="4" fill="#1d4ed8"/><text x="40" y="48">A</text><text x="175" y="48">M</text><text x="310" y="48">B</text><path class="mark" d="M112 64v16m136-16v16"/></svg>',
+parallel:'<svg viewBox="0 0 360 150" role="img"><path class="line" d="M35 45H325M35 105H325"/><text x="305" y="32">d</text><text x="305" y="92">e</text><path class="mark" d="M70 38l10 0m-10 60l10 0"/></svg>',
+perpendicular:'<svg viewBox="0 0 360 150" role="img"><path class="line" d="M35 80H325M180 18V135"/><path class="mark" d="M180 80h18v-18"/><text x="310" y="66">d</text><text x="193" y="28">e</text><text x="190" y="100">P</text></svg>',
+segment:'<svg viewBox="0 0 360 130" role="img"><path class="line" d="M65 70H295"/><circle cx="65" cy="70" r="5" fill="#dc2626"/><circle cx="295" cy="70" r="5" fill="#dc2626"/><text x="58" y="48">A</text><text x="290" y="48">B</text></svg>',
+collinear:'<svg viewBox="0 0 360 130" role="img"><path class="line" d="M35 72H325"/><circle cx="65" cy="72" r="5" fill="#dc2626"/><circle cx="180" cy="72" r="5" fill="#dc2626"/><circle cx="295" cy="72" r="5" fill="#dc2626"/><text x="58" y="48">A</text><text x="175" y="48">B</text><text x="290" y="48">C</text></svg>',
+rightangle:'<svg viewBox="0 0 360 150" role="img"><path class="line" d="M55 105H300M150 25V125"/><path class="mark" d="M150 105h18v-18h-18"/></svg>',
+isosceles:'<svg viewBox="0 0 360 170" role="img"><path class="shape" d="M180 22L65 145H295Z"/><path class="mark" d="M112 82l13 9m120-9l-13 9"/><text x="174" y="18">A</text><text x="45" y="158">B</text><text x="300" y="158">C</text></svg>',
+rectangle:'<svg viewBox="0 0 360 170" role="img"><rect class="shape" x="65" y="28" width="230" height="112"/><path class="mark" d="M65 48h18v-18m212 18h-18v-18M65 120h18v18m212-18h-18v18"/><text x="48" y="25">A</text><text x="300" y="25">B</text><text x="300" y="158">C</text><text x="48" y="158">D</text></svg>',
+square:'<svg viewBox="0 0 360 170" role="img"><rect class="shape" x="105" y="20" width="150" height="125"/><path class="mark" d="M105 42h18v-18m132 18h-18v-18m-132 103h18v18m132-18h-18v18"/><text x="90" y="18">A</text><text x="260" y="18">B</text><text x="260" y="160">C</text><text x="90" y="160">D</text></svg>',
+rhombus:'<svg viewBox="0 0 360 170" role="img"><path class="shape" d="M180 18L285 85L180 152L75 85Z"/><path class="mark" d="M125 48l8-12m94 12l8-12m-8 96l8 12m-102-12l-8 12"/><text x="175" y="15">A</text><text x="290" y="90">B</text><text x="175" y="168">C</text><text x="55" y="90">D</text></svg>',
+righttriangle:'<svg viewBox="0 0 360 170" role="img"><path class="shape" d="M75 140V25L285 140Z"/><path class="mark" d="M75 118h22v22"/><text x="58" y="155">A</text><text x="58" y="20">B</text><text x="290" y="155">C</text></svg>',
+circle:'<svg viewBox="0 0 360 170" role="img"><circle class="shape" cx="180" cy="85" r="62"/><circle cx="180" cy="85" r="4" fill="#dc2626"/><text x="188" y="82">O</text></svg>',
+radius:'<svg viewBox="0 0 360 170" role="img"><circle class="shape" cx="180" cy="85" r="62"/><path class="line" d="M180 85L242 85"/><circle cx="180" cy="85" r="4" fill="#dc2626"/><text x="165" y="105">O</text><text x="248" y="90">A</text></svg>',
+diameter:'<svg viewBox="0 0 360 170" role="img"><circle class="shape" cx="180" cy="85" r="62"/><path class="line" d="M118 85H242"/><circle cx="180" cy="85" r="4" fill="#dc2626"/><text x="105" y="80">A</text><text x="245" y="80">B</text><text x="175" y="105">O</text></svg>',
+chord:'<svg viewBox="0 0 360 170" role="img"><circle class="shape" cx="180" cy="85" r="62"/><path class="line" d="M128 52L226 118"/><path class="line" d="M180 85L180 23" stroke-dasharray="5 5"/><text x="112" y="48">C</text><text x="230" y="130">D</text><text x="185" y="20">O</text></svg>',
+rectdims:'<svg viewBox="0 0 360 170" role="img"><rect class="shape" x="75" y="30" width="210" height="105"/><text x="165" y="22">6 سم</text><text x="292" y="88">3 سم</text></svg>',
+rectdims2:'<svg viewBox="0 0 360 170" role="img"><rect class="shape" x="75" y="38" width="210" height="88"/><text x="165" y="28">5 سم</text><text x="292" y="88">2 سم</text></svg>'
+};
+
+
 let db=null, firebaseReady=false;
 let fbCollection,fbAddDoc,fbGetDocs,fbQuery,fbOrderBy,fbLimit,fbServerTimestamp;
 async function setupFirebase(){
@@ -345,6 +407,8 @@ function renderQuestion(){
  $("stageLabel").textContent="المرحلة "+["الأولى","الثانية","الثالثة","الرابعة","الخامسة"][state.stage-1]+": "+stageNames[state.stage-1];
  $("questionCounter").textContent="التحدي "+state.questionNo+" في هذه المغامرة";
  $("questionText").textContent=currentQuestion.q;
+ const diagram=$("questionDiagram");
+ if(currentQuestion.diagram&&diagramSvgs[currentQuestion.diagram]){diagram.innerHTML=diagramSvgs[currentQuestion.diagram];diagram.classList.remove("hidden");}else{diagram.innerHTML="";diagram.classList.add("hidden");}
  $("options").innerHTML="";
  currentQuestion.choices.forEach((choice,index)=>{
   const btn=document.createElement("button");
