@@ -271,13 +271,15 @@ let locked = false;
 let timer = null;
 
 function defaultState(){
- return {score:0,hearts:5,stage:1,unlocked:1,stageCorrect:0,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0};
+ return {score:0,hearts:5,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0};
 }
 function loadState(){
  try{
   const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
   if(!raw||typeof raw!=="object")return defaultState();
-  return {...defaultState(),...raw,seenQuestions:raw.seenQuestions||{},answerSlot:Number.isInteger(raw.answerSlot)?raw.answerSlot:0};
+  const restored={...defaultState(),...raw,seenQuestions:raw.seenQuestions||{},answerSlot:Number.isInteger(raw.answerSlot)?raw.answerSlot:0};
+  if(!Number.isInteger(raw.checkpointStage)||!Number.isInteger(raw.checkpointScore)){restored.checkpointStage=restored.stage;restored.checkpointScore=thresholds[restored.stage-1]||0;}
+  return restored;
  }catch(_){return defaultState();}
 }
 function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(err){console.warn("Local save failed",err);}}
@@ -372,7 +374,10 @@ function answerQuestion(index,button){
   if(nextStage>state.stage){
    state.stage=nextStage;
    state.unlocked=Math.max(state.unlocked,nextStage);
+   state.checkpointStage=nextStage;
+   state.checkpointScore=state.score;
    state.stageCorrect=0;
+   state.questionNo=1;
    $("feedback").textContent="🏰 رائع! فتحت "+stageNames[nextStage-1]+"! +10 نقاط";
   }else{
    $("feedback").textContent="إجابة صحيحة! +10 نقاط ⭐";
@@ -383,9 +388,13 @@ function answerQuestion(index,button){
  }else{
   button.classList.add("wrong");
   state.hearts=Math.max(0,state.hearts-1);
+  const lostInStage=Math.max(0,state.score-state.checkpointScore);
+  state.score=state.checkpointScore;
+  state.stage=state.checkpointStage;
   state.stageCorrect=0;
+  state.questionNo=1;
   $("feedback").className="feedback notice";
-  $("feedback").textContent="ليست الإجابة الصحيحة. "+currentQuestion.e+" خسرت قلباً واحداً، وستعود إلى بداية تحديات هذه المرحلة.";
+  $("feedback").textContent="إجابة غير صحيحة. "+currentQuestion.e+" خسرت قلباً واحداً، وعُدت إلى بداية هذه المرحلة. خُصمت "+lostInStage+" نقطة جمعتها فيها؛ نقاط المراحل السابقة محفوظة.";
   updateUI();persist();
   if(state.hearts===0){
    state.pendingScore=state.score;
@@ -407,7 +416,7 @@ function showGameOver(){
  $("saveBtn").disabled=false;
 }
 function resetRun(){
- state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.questionNo=1;state.ended=false;state.pendingScore=0;
+ state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;
  persist();
  $("gameOverCard").classList.add("hidden");
  $("gameCard").classList.remove("hidden");
