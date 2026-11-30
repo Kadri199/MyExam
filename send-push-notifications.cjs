@@ -92,7 +92,7 @@ async function main() {
   const devices = devicesSnap.docs.map(d => ({ ref: d.ref, ...d.data() })).filter(d => typeof d.token === "string" && d.token.length > 20);
   const teacherDevices = devices.filter(device => device.role === "teacher");
 
-  async function sendAll(title, body, tag, targetDevices = devices) {
+  async function sendAll(title, body, tag, targetDevices = devices, targetUrl = "https://kadri199.github.io/MyExam/") {
     if (!targetDevices.length) {
       console.log("No registered devices; skipped:", tag);
       return 0;
@@ -104,7 +104,7 @@ async function main() {
       const response = await messaging.sendEachForMulticast({
         tokens: batch.map(d => d.token),
         notification: { title, body },
-        data: { source: tag, url: "https://kadri199.github.io/MyExam/" },
+        data: { source: tag, url: targetUrl },
         android: { priority: "high", notification: { channelId: "kadri-class", sound: "default" } },
         webpush: { headers: { Urgency: "high" }, notification: { icon: "https://kadri199.github.io/MyExam/app-icon.jpg", tag } }
       });
@@ -148,6 +148,27 @@ async function main() {
       "إذا وصلتك هذه الرسالة، فقد نجح إرسال الإشعارات إلى جهازك.",
       "manual-test-" + now
     );
+  }
+
+  // One-time Geometry Adventure release announcement for all registered devices.
+  if (process.env.SEND_GAME_RELEASE_PUSH === "true") {
+    if (scheduler.geometryAdventureReleasePushSent === "v1") {
+      console.log("Geometry Adventure release notification already sent; skipping.");
+    } else {
+      const sent = await sendAll(
+        "🎮 لعبة جديدة: مغامرة الهندسة",
+        "انطلقت مغامرة الهندسة على Kadri_Class! اختبر مهاراتك وافتح المراحل الخمس. ابدأ المغامرة الآن! 📐",
+        "geometry-adventure-release-v1",
+        devices,
+        "https://kadri199.github.io/MyExam/geometry-adventure.html"
+      );
+      if (sent > 0) {
+        await schedulerRef.set({ geometryAdventureReleasePushSent: "v1" }, { merge: true });
+        console.log("Geometry Adventure release notification sent to " + sent + " device(s).");
+      } else {
+        console.log("No registered devices received the release notification; one-time flag remains unset.");
+      }
+    }
   }
 
   // Daily 19:00 reminder (Algeria time). GitHub's scheduler polls every five minutes.
