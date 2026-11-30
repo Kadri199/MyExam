@@ -396,14 +396,34 @@ function updateUI(){
  }).join("");
 }
 function pickQuestion(){
- const stageKey=String(state.stage);
  const pool=stageQuestions[state.stage-1];
- let seen=Array.isArray(state.seenQuestions[stageKey])?state.seenQuestions[stageKey]:[];
- let available=pool.map((_,i)=>i).filter(i=>!seen.includes(i));
- if(!available.length){seen=[];available=pool.map((_,i)=>i);}
+ // Keep a single history of question text across every stage. Migrate old
+ // per-stage index histories so questions already shown are not repeated.
+ let seenTexts=[];
+ const history=state.seenQuestions||{};
+ if(Array.isArray(history)){
+  seenTexts=history.filter(x=>typeof x==="string");
+ }else{
+  for(let stageIndex=0;stageIndex<stageQuestions.length;stageIndex++){
+   const oldIndices=Array.isArray(history[String(stageIndex+1)])?history[String(stageIndex+1)]:[];
+   oldIndices.forEach(i=>{if(Number.isInteger(i)&&stageQuestions[stageIndex][i])seenTexts.push(stageQuestions[stageIndex][i].q);});
+  }
+  if(Array.isArray(history.global))seenTexts.push(...history.global.filter(x=>typeof x==="string"));
+ }
+ const available=pool.map((item,i)=>i).filter(i=>!seenTexts.includes(pool[i].q));
+ if(!available.length){
+  state.ended=true;
+  state.pendingScore=state.score;
+  state.best=Math.max(state.best,state.score);
+  state.questionPoolExhausted=true;
+  persist();
+  timer=window.setTimeout(showGameOver,300);
+  return null;
+ }
  const chosenIndex=available[Math.floor(Math.random()*available.length)];
- seen.push(chosenIndex);state.seenQuestions[stageKey]=seen;
  const item=pool[chosenIndex];
+ seenTexts.push(item.q);
+ state.seenQuestions=seenTexts;
  const distractors=[item.w[0],item.w[1]];
  for(let i=distractors.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[distractors[i],distractors[j]]=[distractors[j],distractors[i]];}
  const slot=state.answerSlot%3;
@@ -417,6 +437,7 @@ function renderQuestion(){
  if(state.ended){showGameOver();return;}
  locked=false;
  currentQuestion=pickQuestion();
+ if(!currentQuestion)return;
  $("stageLabel").textContent="المرحلة "+["الأولى","الثانية","الثالثة","الرابعة","الخامسة"][state.stage-1]+": "+stageNames[state.stage-1];
  $("questionCounter").textContent="التحدي "+state.questionNo+" في هذه المغامرة";
  $("questionText").textContent=currentQuestion.q;
@@ -487,7 +508,7 @@ function answerQuestion(index,button){
 function showGameOver(){
  $("gameCard").classList.add("hidden");
  $("gameOverCard").classList.remove("hidden");
- $("gameOverText").textContent="جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة قبل نفاد القلوب. تم حفظ أفضل نتيجة على هذا الهاتف. بعد تسجيل النتيجة أو بدء مغامرة جديدة سيبدأ رصيد الجولة من الصفر.";
+ $("gameOverText").textContent=state.questionPoolExhausted?"أكملت جميع الأسئلة المتاحة في هذه المرحلة دون تكرار! جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة. أضفنا نهاية للمغامرة بدلاً من إعادة أي سؤال سبق أن رأيته.":"جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة قبل نفاد القلوب. تم حفظ أفضل نتيجة على هذا الهاتف. بعد تسجيل النتيجة أو بدء مغامرة جديدة سيبدأ رصيد الجولة من الصفر.";
  $("playerName").value=state.playerName||"";
  $("saveStatus").textContent="";
  $("saveBtn").disabled=false;
