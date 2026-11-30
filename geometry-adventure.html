@@ -1,0 +1,396 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#2563eb">
+<title>مغامرة الهندسة | Kadri_Class</title>
+<style>
+:root{--blue:#2563eb;--navy:#173b67;--pale:#eff6ff;--green:#16a34a;--red:#dc2626;--ink:#172554;--muted:#64748b}
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:linear-gradient(145deg,#eff6ff,#f0fdf4);font-family:Tahoma,Arial,sans-serif;color:var(--ink)}
+header{background:#fff;padding:14px max(16px,calc((100% - 980px)/2));display:flex;align-items:center;justify-content:space-between;gap:12px;box-shadow:0 2px 12px #1e3a8a0d}
+header strong{color:var(--navy)}
+header a{color:var(--blue);text-decoration:none;font-weight:700}
+main{max-width:900px;margin:22px auto;padding:0 14px 32px}
+.card{background:#fff;border-radius:22px;padding:clamp(17px,4vw,26px);box-shadow:0 12px 35px #1e3a8a12;margin-bottom:17px}
+.hero{text-align:center;background:linear-gradient(135deg,#dbeafe,#f0fdf4);border:1px solid #bfdbfe}
+.hero-icon{font-size:3.1rem}
+h1{font-size:clamp(1.6rem,5vw,2.25rem);color:#1d4ed8;margin:5px 0 8px}
+h2{font-size:1.25rem;margin:0 0 12px;color:var(--navy)}
+.sub{color:var(--muted);line-height:1.8;margin:5px 0}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px;margin:15px 0}
+.stat{background:var(--pale);border-radius:14px;padding:10px 8px;text-align:center;font-size:.9rem;color:#1e40af}
+.stat strong{display:block;font-size:1.3rem;margin-top:5px}
+.hearts{display:flex;justify-content:center;gap:7px;font-size:1.65rem;direction:ltr;margin:10px 0}
+.heart.lost{filter:grayscale(1);opacity:.22}
+.stagebar{height:10px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:12px 0 5px}
+.stagebar>div{height:100%;background:linear-gradient(90deg,#22c55e,#2563eb);width:0;transition:width .25s}
+.stage-caption{display:flex;justify-content:space-between;gap:10px;font-size:.82rem;color:var(--muted)}
+.stage-list{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:7px;margin-top:15px}
+.stage-chip{border:1px solid #dbeafe;background:#f8fafc;border-radius:12px;padding:9px 4px;text-align:center;font-size:.75rem;color:#64748b;min-height:65px}
+.stage-chip strong{display:block;font-size:1.15rem;margin-bottom:3px}
+.stage-chip.active{background:#dbeafe;border:2px solid #2563eb;color:#1d4ed8;font-weight:800}
+.stage-chip.done{background:#dcfce7;border-color:#86efac;color:#166534}
+.question-card{text-align:center}
+.stage-label{display:inline-block;background:#dbeafe;color:#1d4ed8;padding:7px 13px;border-radius:30px;font-weight:800;font-size:.9rem}
+.question{font-size:clamp(1.25rem,5vw,1.8rem);font-weight:900;line-height:1.8;margin:18px 0;color:#0f172a}
+.options{display:grid;grid-template-columns:1fr;gap:10px;max-width:650px;margin:0 auto}
+.option{border:2px solid #cbd5e1;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px 12px;font-size:1.05rem;font-weight:700;cursor:pointer;text-align:center;min-height:54px}
+.option:active{transform:scale(.99)}
+.option:disabled{cursor:default;opacity:1}
+.option.correct{background:#dcfce7;border-color:#16a34a;color:#166534}
+.option.wrong{background:#fee2e2;border-color:#dc2626;color:#991b1b}
+.feedback{min-height:54px;margin:13px auto 0;max-width:650px;font-weight:700;line-height:1.8}
+button{border:0;border-radius:13px;padding:12px 18px;font-size:1rem;font-weight:800;cursor:pointer}
+.primary{background:var(--blue);color:white}
+.secondary{background:#e2e8f0;color:#1e293b}
+button:disabled{opacity:.55;cursor:not-allowed}
+.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.hidden{display:none!important}
+.notice{background:#fef3c7;color:#92400e;border-radius:12px;padding:12px;margin:12px auto;line-height:1.7}
+.success{background:#dcfce7;color:#166534}
+.score-row{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:11px 12px;margin:8px 0;background:#f8fafc;border-radius:12px}
+.score-row strong{color:#1e40af}
+.rank{font-size:1.25rem;min-width:30px}
+input{width:min(360px,100%);padding:13px;border:2px solid #cbd5e1;border-radius:12px;font-size:1.05rem;text-align:center}
+input:focus{outline:2px solid #93c5fd;border-color:#2563eb}
+#saveStatus{min-height:26px;margin:8px 0;font-weight:700}
+footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
+@media(min-width:650px){.options{grid-template-columns:repeat(3,minmax(0,1fr))}.option{min-height:82px}}
+@media(max-width:430px){.stage-list{gap:4px}.stage-chip{font-size:.68rem;padding:7px 2px}.stats{gap:6px}.stat{font-size:.8rem}.stat strong{font-size:1.15rem}}
+</style>
+</head>
+<body>
+<header><strong>Kadri_Class 🎓</strong><a href="./index.html">العودة إلى الألعاب ←</a></header>
+<main>
+<section class="card hero">
+  <div class="hero-icon">🧭 📐 🏰</div>
+  <h1>مغامرة الهندسة</h1>
+  <p class="sub">اكتشف العوالم الهندسية، أجب عن التحديات، واجمع النقاط لتفتح المراحل وتصبح بطل الهندسة!</p>
+</section>
+
+<section class="card" id="statusCard">
+  <div class="stats">
+    <div class="stat">رصيد النقاط<strong id="score">0</strong></div>
+    <div class="stat">المرحلة الحالية<strong id="stageNumber">1 / 5</strong></div>
+    <div class="stat">الرتبة<strong id="rankName">مبتدئ</strong></div>
+  </div>
+  <div style="text-align:center;font-weight:800">القلوب المتبقية</div>
+  <div class="hearts" id="hearts" aria-label="خمسة قلوب">❤️ ❤️ ❤️ ❤️ ❤️</div>
+  <div class="stage-caption"><span id="stageProgressText">التقدم نحو المرحلة التالية</span><strong id="nextTarget">100 نقطة</strong></div>
+  <div class="stagebar"><div id="stageProgress"></div></div>
+  <div class="stage-list" id="stageList"></div>
+  <p class="sub" style="text-align:center;font-size:.82rem">كل إجابة صحيحة = 10 نقاط. بعد فتح العوالم الخمسة، تستمر المغامرة بلا نهاية!</p>
+</section>
+
+<section class="card question-card" id="gameCard">
+  <span class="stage-label" id="stageLabel">المرحلة الأولى: مملكة النقاط والمستقيمات</span>
+  <p class="sub" id="questionCounter">التحدي 1</p>
+  <div class="question" id="questionText">جارٍ إعداد التحدي...</div>
+  <div class="options" id="options"></div>
+  <div class="feedback" id="feedback" aria-live="polite"></div>
+  <div class="actions"><button class="secondary" id="pauseBtn" type="button">حفظ والخروج</button></div>
+</section>
+
+<section class="card hidden" id="gameOverCard">
+  <div style="font-size:3rem;text-align:center">💔 🏁</div>
+  <h2 style="text-align:center">انتهت القلوب الخمسة!</h2>
+  <p class="sub" style="text-align:center" id="gameOverText"></p>
+  <p class="sub" style="text-align:center">سجّل اسمك لإضافة نتيجتك إلى لوحة أفضل 10 أبطال.</p>
+  <form id="saveForm">
+    <input id="playerName" type="text" maxlength="50" minlength="2" placeholder="اكتب اسمك الكامل" autocomplete="name" required>
+    <div id="saveStatus" aria-live="polite"></div>
+    <div class="actions">
+      <button class="primary" id="saveBtn" type="submit">حفظ نتيجتي 🏆</button>
+      <button class="secondary" id="newGameBtn" type="button">ابدأ من الصفر</button>
+    </div>
+  </form>
+</section>
+
+<section class="card" id="leaderboard">
+  <h2>🏆 أفضل 10 أبطال الهندسة</h2>
+  <p class="sub">الترتيب حسب أعلى رصيد نقاط مسجّل.</p>
+  <div id="topPlayers"><p class="sub">جارٍ تحميل الترتيب...</p></div>
+</section>
+</main>
+<footer>Kadri_Class — المعرفة تصنع التميز</footer>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const $ = id => document.getElementById(id);
+const STORAGE_KEY = "kadri_geometry_adventure_v1";
+const LEADER_CACHE = "kadri_geometry_top10_v1";
+const stageNames = [
+  "مملكة النقاط والمستقيمات",
+  "ورشة الإنشاءات الهندسية",
+  "قلعة المثلثات والرباعيات",
+  "عالم الدائرة",
+  "مملكة المساحة والمحيط"
+];
+const stageShort = ["النقاط","الإنشاءات","الأشكال","الدائرة","المساحة"];
+const thresholds = [0,100,250,450,700];
+const stageQuestions = [
+[
+{q:"ما الذي يمثّل موضعاً فقط دون طول أو عرض؟",a:"النقطة",w:["المستقيم","القطعة المستقيمة"],e:"النقطة تحدد موضعاً."},
+{q:"أي شكل يمتد في الاتجاهين دون نهاية؟",a:"المستقيم",w:["نصف المستقيم","القطعة المستقيمة"],e:"المستقيم غير محدود من الجهتين."},
+{q:"ما الذي له نقطة بداية ويمتد في اتجاه واحد؟",a:"نصف المستقيم",w:["المستقيم","القطعة المستقيمة"],e:"نصف المستقيم له مبدأ ولا نهاية له."},
+{q:"ما الذي له طرفان محددان؟",a:"القطعة المستقيمة",w:["المستقيم","نصف المستقيم"],e:"القطعة المستقيمة محصورة بين طرفين."},
+{q:"ماذا نسمي النقطة التي تقسم القطعة إلى جزأين متقايسين؟",a:"منتصف القطعة",w:["مركز الدائرة","رأس المثلث"],e:"منتصف القطعة يبعد المسافة نفسها عن طرفيها."},
+{q:"متى تكون النقاط مستقيمية؟",a:"عندما تنتمي إلى مستقيم واحد",w:["عندما تشكل دائرة","عندما تكون متباعدة بالتساوي"],e:"النقاط المستقيمية تقع على استقامة واحدة."},
+{q:"ما خاصية مستقيمين متوازيين؟",a:"لا يتقاطعان مهما مُدّا",w:["يتقاطعان بزاوية قائمة","لهما نقطة مشتركة دائماً"],e:"المستقيمان المتوازيان لا يلتقيان."},
+{q:"متى يكون مستقيمان متعامدين؟",a:"عندما يتقاطعان بزاوية قائمة",w:["عندما لا يتقاطعان","عندما يكونان منحنِيَين"],e:"التعامد يعني التقاطع بزاوية قائمة."},
+{q:"إذا كانت M منتصف [AB]، فما العلاقة الصحيحة؟",a:"AM = MB",w:["AM أكبر من MB دائماً","A وB وM غير مستقيمية"],e:"المنتصف يقسم القطعة إلى جزأين متقايسين."},
+{q:"أي رمز يمثل القطعة المستقيمة ذات الطرفين A وB؟",a:"[AB]",w:["(AB)","[AB)"],e:"نستعمل [AB] للدلالة على القطعة المستقيمة."}
+],
+[
+{q:"لإنشاء مستقيم يمر بنقطتين معلومتين، ماذا نستعمل؟",a:"المسطرة",w:["المنقلة فقط","الفرجار فقط"],e:"نضع حافة المسطرة على النقطتين ونرسم المستقيم."},
+{q:"لرسم عمود على مستقيم، ما الأداة المناسبة؟",a:"الكوس",w:["الفرجار وحده","الممحاة"],e:"يساعد الكوس على إنشاء زاوية قائمة."},
+{q:"ما الزاوية التي يكوّنها مستقيمان متعامدان؟",a:"زاوية قائمة",w:["زاوية حادة","زاوية منفرجة"],e:"التعامد ينتج زاوية قائمة."},
+{q:"كيف ننقل طول قطعة باستعمال الفرجار؟",a:"نفتح الفرجار على طرفي القطعة ثم ننقل الفتحة",w:["نقيس اللون","نغيّر طول الفرجار عشوائياً"],e:"فتحة الفرجار تحفظ طول القطعة."},
+{q:"كيف نتحقق أن M منتصف [AB]؟",a:"نتحقق أن AM = MB وأن M تنتمي إلى [AB]",w:["نتحقق أن AM أكبر من MB","نتحقق أن M خارج القطعة"],e:"يجب أن تقع M على القطعة وأن تقسمها إلى جزأين متقايسين."},
+{q:"لإنشاء مستقيم موازٍ لمستقيم معلوم، ما الأداة المدرسية المناسبة؟",a:"الكوس والمسطرة",w:["الفرجار فقط","الممحاة والمسطرة"],e:"نستعمل الكوس والمسطرة للمحافظة على اتجاه المستقيم."},
+{q:"إذا طُلب إنشاء عمود يمر بنقطة معلومة على مستقيم، أين يجب أن يمر العمود؟",a:"بالنقطة المعلومة",w:["بنقطة بعيدة فقط","لا يهم موضعه"],e:"يجب احترام النقطة المعطاة وشرط التعامد معاً."},
+{q:"عند نقل طول قطعة بالفرجار، ما الذي يجب أن يبقى ثابتاً؟",a:"فتحة الفرجار",w:["لون القلم","حجم الورقة"],e:"ثبات فتحة الفرجار يضمن نقل الطول نفسه."},
+{q:"ما الأداة التي تساعد على رسم مستقيمات متوازية ومتعامدة؟",a:"الكوس",w:["الممحاة","القلم وحده"],e:"الكوس أداة أساسية في الإنشاءات الهندسية."},
+{q:"إذا كان AM = MB وكانت M على [AB]، فإن M هي:",a:"منتصف [AB]",w:["طرف القطعة","نقطة خارج القطعة"],e:"هذه هي خاصية منتصف القطعة."}
+],
+[
+{q:"ما الخاصية التي تميز المثلث متساوي الساقين؟",a:"له ساقان متقايسان",w:["أضلاعه الثلاثة مختلفة","له أربع زوايا قائمة"],e:"المثلث متساوي الساقين له ضلعان متقايسان."},
+{q:"ما الخاصية التي تميز المثلث متقايس الأضلاع؟",a:"أضلاعه الثلاثة متقايسة",w:["له ضلعان فقط متقايسان","له ضلعان متوازيان"],e:"كل أضلاع المثلث متقايس الأضلاع متساوية."},
+{q:"ما الذي يميز المثلث القائم؟",a:"له زاوية قائمة",w:["له أربع زوايا قائمة","ليس له زوايا"],e:"المثلث القائم يحتوي زاوية قائمة واحدة."},
+{q:"كم زاوية قائمة للمستطيل؟",a:"أربع زوايا قائمة",w:["زاوية واحدة","زاويتان فقط"],e:"للمستطيل أربع زوايا قائمة."},
+{q:"ما الخاصية التي تميز المربع؟",a:"أضلاعه متقايسة وزواياه قائمة",w:["له ضلعان متقايسان فقط","ليس له زوايا قائمة"],e:"المربع يجمع بين تساوي الأضلاع والزوايا القائمة."},
+{q:"ما الخاصية التي تميز المعين؟",a:"أضلاعه الأربعة متقايسة",w:["له ضلعان فقط متقايسان","كل زواياه قائمة بالضرورة"],e:"المعين رباعي أضلاعه الأربعة متقايسة."},
+{q:"أي شكل من هذه الأشكال له ثلاثة أضلاع؟",a:"المثلث",w:["المستطيل","المعين"],e:"المثلث شكل هندسي له ثلاثة أضلاع."},
+{q:"أي عبارة صحيحة عن المربع؟",a:"هو مستطيل أضلاعه الأربعة متقايسة",w:["هو مثلث قائم","هو دائرة"],e:"المربع يحقق خصائص المستطيل والمعين."},
+{q:"أي شكل رباعي له أربع زوايا قائمة وأضلاع متقابلة متقايسة؟",a:"المستطيل",w:["المثلث المتساوي الساقين","الدائرة"],e:"هذه من خصائص المستطيل."},
+{q:"أي شكل رباعي نختاره إذا كانت أضلاعه الأربعة متقايسة؟",a:"المعين",w:["المستطيل دائماً","المثلث القائم"],e:"المعين رباعي أضلاعه الأربعة متقايسة."}
+],
+[
+{q:"ما اسم النقطة O في الدائرة؟",a:"مركز الدائرة",w:["وتر الدائرة","قوس الدائرة"],e:"المركز هو النقطة الثابتة التي تبعد المسافة نفسها عن نقاط الدائرة."},
+{q:"ما نصف قطر الدائرة؟",a:"قطعة تصل المركز بنقطة من الدائرة",w:["قطعة تصل نقطتين من الدائرة ولا تمر بالمركز بالضرورة","جزء من المحيط"],e:"نصف القطر يصل المركز بالمحيط."},
+{q:"ما قطر الدائرة؟",a:"وتر يمر بمركز الدائرة",w:["نصف قطر لا يمر بالمركز","قوس من الدائرة"],e:"القطر وتر يمر بالمركز."},
+{q:"ما الوتر في الدائرة؟",a:"قطعة تصل بين نقطتين من الدائرة",w:["قطعة تصل المركز بنقطة خارج الدائرة","نقطة داخل الدائرة"],e:"طرفا الوتر نقطتان من الدائرة."},
+{q:"ماذا نسمي جزءاً من الدائرة المحيطية؟",a:"قوس الدائرة",w:["مركز الدائرة","نصف القطر"],e:"القوس جزء من محيط الدائرة."},
+{q:"إذا كان نصف القطر 4 سم، فما طول القطر؟",a:"8 سم",w:["4 سم","2 سم"],e:"القطر يساوي ضعف نصف القطر."},
+{q:"إذا كان قطر الدائرة 10 سم، فما نصف قطرها؟",a:"5 سم",w:["10 سم","20 سم"],e:"نصف القطر يساوي نصف القطر."},
+{q:"بأي أداة نرسم دائرة معلومة المركز ونصف القطر؟",a:"الفرجار",w:["الكوس وحده","المسطرة وحدها"],e:"نثبت إبرة الفرجار في المركز ونضبط فتحته على نصف القطر."},
+{q:"أي قطعة تمثل قطراً؟",a:"قطعة طرفاها على الدائرة وتمر بالمركز",w:["قطعة لا تلامس الدائرة","قطعة تصل المركز بنقطة خارجها"],e:"القطر يمر بالمركز وطرفاه على الدائرة."},
+{q:"لإنجاز قوس مماثل لقوس معطاة، ما الأداة التي تساعد على نقل الفتحة؟",a:"الفرجار",w:["الممحاة","المسطرة وحدها"],e:"يمكن نقل طول الوتر أو الفتحة بالفرجار لإنجاز القوس."}
+],
+[
+{q:"مستطيل طوله 5 سم وعرضه 3 سم. ما محيطه؟",a:"16 سم",w:["15 سم","8 سم"],e:"المحيط = 2 × (الطول + العرض) = 16 سم."},
+{q:"مستطيل طوله 5 سم وعرضه 3 سم. ما مساحته؟",a:"15 سم²",w:["16 سم²","8 سم²"],e:"المساحة = الطول × العرض = 15 سم²."},
+{q:"مستطيل طوله 7 سم وعرضه 2 سم. ما محيطه؟",a:"18 سم",w:["14 سم","9 سم"],e:"المحيط = 2 × (7 + 2) = 18 سم."},
+{q:"مستطيل طوله 7 سم وعرضه 2 سم. ما مساحته؟",a:"14 سم²",w:["18 سم²","9 سم²"],e:"المساحة = 7 × 2 = 14 سم²."},
+{q:"مثلث قائم ضلعا قائمته 6 سم و4 سم. ما مساحته؟",a:"12 سم²",w:["24 سم²","10 سم²"],e:"مساحة المثلث القائم نصف مساحة المستطيل: (6 × 4) ÷ 2 = 12 سم²."},
+{q:"لماذا مساحة المثلث القائم نصف مساحة المستطيل الذي له البعدين نفسيهما؟",a:"لأنه يمثل نصف ذلك المستطيل",w:["لأنه يساوي ضعف المستطيل","لأن محيطه يساوي مساحة المستطيل"],e:"قطر المستطيل يقسمه إلى مثلثين قائمين متقايسين."},
+{q:"مستطيل أبعاده 2 سم و6 سم. ما مساحته؟",a:"12 سم²",w:["16 سم²","8 سم²"],e:"المساحة = 2 × 6 = 12 سم²."},
+{q:"مستطيل أبعاده 3 سم و4 سم. ما محيطه؟",a:"14 سم",w:["12 سم","7 سم"],e:"المحيط = 2 × (3 + 4) = 14 سم."},
+{q:"مستطيلان: الأول 2×6 والثاني 3×4. ماذا تلاحظ عن مساحتيهما؟",a:"لهما المساحة نفسها",w:["مساحة الأول أكبر","مساحة الثاني أكبر"],e:"2×6 = 12 و3×4 = 12."},
+{q:"مستطيلان لهما المساحة نفسها 12 سم²: أبعادهما 2×6 و3×4. أيهما محيطه أكبر؟",a:"المستطيل 2×6",w:["المستطيل 3×4","محيطاهما متساويان"],e:"محيط 2×6 هو 16 سم، ومحيط 3×4 هو 14 سم."}
+]
+];
+
+let app, db, firebaseReady=false;
+try{app=initializeApp(firebaseConfig);db=getFirestore(app);firebaseReady=true;}catch(err){console.warn("Firebase unavailable",err);}
+
+let state = loadState();
+let currentQuestion = null;
+let locked = false;
+let timer = null;
+
+function defaultState(){
+ return {score:0,hearts:5,stage:1,unlocked:1,stageCorrect:0,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0};
+}
+function loadState(){
+ try{
+  const raw=JSON.parse(localStorage.getItem(STORAGE_KEY)||"null");
+  if(!raw||typeof raw!=="object")return defaultState();
+  return {...defaultState(),...raw};
+ }catch(_){return defaultState();}
+}
+function persist(){try{localStorage.setItem(STORAGE_KEY,JSON.stringify(state));}catch(err){console.warn("Local save failed",err);}}
+function rankFor(score){
+ if(score>=5000)return "أسطورة";
+ if(score>=2500)return "عبقري";
+ if(score>=1500)return "خبير";
+ if(score>=800)return "مهندس";
+ if(score>=400)return "مستكشف";
+ if(score>=150)return "متقدم";
+ return "مبتدئ";
+}
+function stageFor(score){
+ let s=1;
+ for(let i=1;i<thresholds.length;i++)if(score>=thresholds[i])s=i+1;
+ return s;
+}
+function updateUI(){
+ $("score").textContent=state.score.toLocaleString("ar-DZ");
+ $("stageNumber").textContent=state.stage+" / 5";
+ $("rankName").textContent=rankFor(state.score);
+ $("hearts").innerHTML=Array.from({length:5},(_,i)=>'<span class="heart '+(i>=state.hearts?'lost':'')+'">❤️</span>').join("");
+ $("hearts").setAttribute("aria-label",state.hearts+" قلوب متبقية");
+ const next=state.stage<5?thresholds[state.stage]:null;
+ if(next!==null){
+  const previous=thresholds[state.stage-1];
+  const pct=Math.max(0,Math.min(100,((state.score-previous)/(next-previous))*100));
+  $("stageProgress").style.width=pct+"%";
+  $("stageProgressText").textContent="التقدم لفتح "+stageNames[state.stage];
+  $("nextTarget").textContent=next+" نقطة";
+ }else{
+  $("stageProgress").style.width=(state.score%500)/5+"%";
+  $("stageProgressText").textContent="المغامرة مفتوحة — واصل جمع النقاط";
+  $("nextTarget").textContent="رتبة أعلى كلما تقدمت";
+ }
+ $("stageList").innerHTML=stageNames.map((name,i)=>{
+  const n=i+1,done=n<state.stage,active=n===state.stage,lockedStage=n>state.unlocked;
+  return '<div class="stage-chip '+(done?'done ':'')+(active?'active':'')+'"><strong>'+(done?'✓':lockedStage?'🔒':n)+'</strong>'+stageShort[i]+'</div>';
+ }).join("");
+}
+function pickQuestion(){
+ const pool=stageQuestions[state.stage-1];
+ const item=pool[Math.floor(Math.random()*pool.length)];
+ const choices=[{text:item.a,correct:true},{text:item.w[0],correct:false},{text:item.w[1],correct:false}];
+ for(let i=choices.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[choices[i],choices[j]]=[choices[j],choices[i]];}
+ return {...item,choices};
+}
+function renderQuestion(){
+ if(state.ended){showGameOver();return;}
+ locked=false;
+ currentQuestion=pickQuestion();
+ $("stageLabel").textContent="المرحلة "+["الأولى","الثانية","الثالثة","الرابعة","الخامسة"][state.stage-1]+": "+stageNames[state.stage-1];
+ $("questionCounter").textContent="التحدي "+state.questionNo+" في هذه المغامرة";
+ $("questionText").textContent=currentQuestion.q;
+ $("options").innerHTML="";
+ currentQuestion.choices.forEach((choice,index)=>{
+  const btn=document.createElement("button");
+  btn.type="button";btn.className="option";btn.textContent=choice.text;
+  btn.addEventListener("click",()=>answerQuestion(index,btn));
+  $("options").appendChild(btn);
+ });
+ $("feedback").textContent="";
+ updateUI();
+ persist();
+}
+function answerQuestion(index,button){
+ if(locked||state.ended)return;
+ locked=true;
+ const selected=currentQuestion.choices[index];
+ const buttons=[...$("options").querySelectorAll("button")];
+ buttons.forEach((b,i)=>{
+  b.disabled=true;
+  if(currentQuestion.choices[i].correct)b.classList.add("correct");
+ });
+ if(selected.correct){
+  state.score+=10;
+  state.best=Math.max(state.best,state.score);
+  state.stageCorrect++;
+  state.questionNo++;
+  const nextStage=stageFor(state.score);
+  if(nextStage>state.stage){
+   state.stage=nextStage;
+   state.unlocked=Math.max(state.unlocked,nextStage);
+   state.stageCorrect=0;
+   $("feedback").textContent="🏰 رائع! فتحت "+stageNames[nextStage-1]+"! +10 نقاط";
+  }else{
+   $("feedback").textContent="إجابة صحيحة! +10 نقاط ⭐";
+  }
+  $("feedback").className="feedback success";
+  updateUI();persist();
+  timer=window.setTimeout(()=>{if(!state.ended)renderQuestion();},850);
+ }else{
+  button.classList.add("wrong");
+  state.hearts=Math.max(0,state.hearts-1);
+  state.stageCorrect=0;
+  $("feedback").className="feedback notice";
+  $("feedback").textContent="ليست الإجابة الصحيحة. "+currentQuestion.e+" خسرت قلباً واحداً، وستعود إلى بداية تحديات هذه المرحلة.";
+  updateUI();persist();
+  if(state.hearts===0){
+   state.pendingScore=state.score;
+   state.ended=true;
+   state.best=Math.max(state.best,state.score);
+   persist();
+   timer=window.setTimeout(showGameOver,1300);
+  }else{
+   timer=window.setTimeout(()=>{if(!state.ended)renderQuestion();},1800);
+  }
+ }
+}
+function showGameOver(){
+ $("gameCard").classList.add("hidden");
+ $("gameOverCard").classList.remove("hidden");
+ $("gameOverText").textContent="جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة قبل نفاد القلوب. تم حفظ أفضل نتيجة على هذا الهاتف. بعد تسجيل النتيجة أو بدء مغامرة جديدة سيبدأ رصيد الجولة من الصفر.";
+ $("playerName").value=state.playerName||"";
+ $("saveStatus").textContent="";
+ $("saveBtn").disabled=false;
+}
+function resetRun(){
+ state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.questionNo=1;state.ended=false;state.pendingScore=0;
+ persist();
+ $("gameOverCard").classList.add("hidden");
+ $("gameCard").classList.remove("hidden");
+ renderQuestion();
+}
+$("pauseBtn").addEventListener("click",()=>{
+ persist();
+ $("feedback").className="feedback success";
+ $("feedback").textContent="تم حفظ تقدمك على هذا الهاتف. يمكنك العودة لاحقاً وإكمال المغامرة.";
+});
+$("newGameBtn").addEventListener("click",resetRun);
+$("saveForm").addEventListener("submit",async e=>{
+ e.preventDefault();
+ const name=$("playerName").value.trim().replace(/\s+/g," ");
+ if(name.length<2){$("saveStatus").textContent="اكتب اسمك الكامل بشكل صحيح.";return;}
+ if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. يمكنك بدء مغامرة جديدة، وستبقى أفضل نتيجة محفوظة على هاتفك.";return;}
+ $("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ تسجيل نتيجتك...";
+ try{
+  await addDoc(collection(db,"geometryAdventureScores"),{
+   name,score:Number(state.pendingScore||state.score),stage:Number(state.stage),best:Number(state.best),
+   createdAt:serverTimestamp()
+  });
+  state.playerName=name;persist();
+  localStorage.setItem("kadri_geometry_player_name",name);
+  $("saveStatus").textContent="تم تسجيل نتيجتك في لوحة أفضل 10 أبطال! 🏆";
+  await loadTopPlayers();
+  window.setTimeout(resetRun,1000);
+ }catch(err){
+  console.error(err);
+  $("saveStatus").textContent="تعذّر تسجيل النتيجة. تحقق من الإنترنت وحاول مجدداً.";
+  $("saveBtn").disabled=false;
+ }
+});
+function renderTopPlayers(rows){
+ if(!rows.length){$("topPlayers").innerHTML='<p class="sub">لا توجد نتائج بعد. كن أول بطل هندسي! 🧭</p>';return;}
+ const medals=["🥇","🥈","🥉"];
+ $("topPlayers").innerHTML=rows.map((d,i)=>{
+  const safe=String(d.name||"بطل").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+  return '<div class="score-row"><span class="rank">'+(medals[i]||("#"+(i+1)))+'</span><strong>'+safe+'</strong><strong>'+Number(d.score||0).toLocaleString("ar-DZ")+' نقطة</strong></div>';
+ }).join("");
+}
+async function loadTopPlayers(){
+ try{const cached=JSON.parse(localStorage.getItem(LEADER_CACHE)||"[]");if(Array.isArray(cached)&&cached.length)renderTopPlayers(cached);}catch(_){}
+ if(!firebaseReady)return;
+ try{
+  const snap=await getDocs(query(collection(db,"geometryAdventureScores"),orderBy("score","desc"),limit(10)));
+  const rows=snap.docs.map(doc=>{const d=doc.data();return {name:String(d.name||"بطل"),score:Number(d.score||0)};});
+  renderTopPlayers(rows);
+  try{localStorage.setItem(LEADER_CACHE,JSON.stringify(rows));}catch(_){}
+ }catch(err){console.warn("Leaderboard unavailable",err);}
+}
+function restore(){
+ try{
+  const savedName=localStorage.getItem("kadri_geometry_player_name");
+  if(savedName&&!state.playerName)state.playerName=savedName;
+ }catch(_){}
+ if(state.ended){showGameOver();}else{renderQuestion();}
+}
+restore();
+loadTopPlayers();
+</script>
+</body>
+</html>
