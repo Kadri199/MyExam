@@ -183,21 +183,24 @@ service cloud.firestore {
     // Public scores for the Geometry Adventure game.
     match /geometryAdventureScores/{scoreId} {
       allow read: if true;
-      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'stage', 'best', 'createdAt'])
-        && request.resource.data.name is string
-        && request.resource.data.name.size() >= 2
-        && request.resource.data.name.size() <= 50
-        && request.resource.data.score is int
-        && request.resource.data.score >= 0
-        && request.resource.data.score <= 100000000
-        && request.resource.data.stage is int
-        && request.resource.data.stage >= 1
-        && request.resource.data.stage <= 5
-        && request.resource.data.best is int
-        && request.resource.data.best >= request.resource.data.score
-        && request.resource.data.best <= 100000000
+      // One random playerId per browser; later saves overwrite that same result row.
+      allow create: if request.resource.data.keys().hasOnly(['playerId', 'name', 'score', 'stage', 'rank', 'best', 'createdAt'])
+        && request.resource.data.playerId == scoreId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000000
+        && request.resource.data.stage is int && request.resource.data.stage >= 1 && request.resource.data.stage <= 5
+        && request.resource.data.rank is string && request.resource.data.rank.size() >= 2 && request.resource.data.rank.size() <= 30
+        && request.resource.data.best is int && request.resource.data.best >= request.resource.data.score && request.resource.data.best <= 100000000
         && request.resource.data.createdAt == request.time;
-      allow update, delete: if isTeacher();
+      allow update: if request.resource.data.keys().hasOnly(['playerId', 'name', 'score', 'stage', 'rank', 'best', 'createdAt'])
+        && resource.data.playerId == scoreId && request.resource.data.playerId == scoreId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000000
+        && request.resource.data.stage is int && request.resource.data.stage >= 1 && request.resource.data.stage <= 5
+        && request.resource.data.rank is string && request.resource.data.rank.size() >= 2 && request.resource.data.rank.size() <= 30
+        && request.resource.data.best is int && request.resource.data.best >= request.resource.data.score && request.resource.data.best <= 100000000
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isTeacher();
     }
 
     // Exam bank: everyone can view; only the teacher can upload or delete.
