@@ -549,20 +549,38 @@ $("pauseBtn").addEventListener("click",()=>{
  showGameOver();
 });
 $("newGameBtn").addEventListener("click",resetRun);
+function normalizePlayerName(value){
+ return String(value||"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").trim().replace(/\s+/g," ").toLowerCase();
+}
 $("saveForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const name=$("playerName").value.trim().replace(/\s+/g," ");
  if(name.length<2){$("saveStatus").textContent="اكتب اسمك الكامل بشكل صحيح.";return;}
  if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. اتصل بالإنترنت ثم أعد المحاولة؛ تقدمك محفوظ.";return;}
- $("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ تسجيل نتيجتك...";
+ $("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ التحقق من الاسم والنتيجة...";
  try{
   const leaderboardScore=Number(Math.max(state.best||0,state.pendingScore||0,state.score||0));
-  let playerId=localStorage.getItem("kadri_geometry_player_id_v1");
-  if(!playerId){playerId=crypto.randomUUID?crypto.randomUUID():("p"+Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem("kadri_geometry_player_id_v1",playerId);}
+  const scoresCollection=fbCollection(db,"geometryAdventureScores");
+  const allScores=await fbGetDocs(scoresCollection);
+  const normalizedName=normalizePlayerName(name);
+  const previousRecords=allScores.docs
+   .map(docSnap=>({id:docSnap.id,data:docSnap.data()}))
+   .filter(record=>normalizePlayerName(record.data.name)===normalizedName)
+   .sort((a,b)=>Number(b.data.score||0)-Number(a.data.score||0));
+  const previousBest=previousRecords[0];
+  if(previousBest && leaderboardScore<Number(previousBest.data.score||0)){
+   const oldScore=Number(previousBest.data.score||0);
+   $("saveStatus").textContent="هذا الاسم مسجّل مسبقًا بنتيجة أعلى ("+oldScore.toLocaleString("ar-DZ")+" نقطة). رُفض حفظ النتيجة الأقل، واحتُفظ بالنتيجة السابقة.";
+   $("saveBtn").disabled=false;
+   return;
+  }
+  let playerId=previousBest?previousBest.id:localStorage.getItem("kadri_geometry_player_id_v1");
+  if(!playerId)playerId=crypto.randomUUID?crypto.randomUUID():("p"+Date.now().toString(36)+Math.random().toString(36).slice(2));
   await fbSetDoc(fbDoc(db,"geometryAdventureScores",playerId),{playerId,name,score:leaderboardScore,stage:Number(state.stage),rank:rankFor(leaderboardScore),best:leaderboardScore,createdAt:fbServerTimestamp()});
+  localStorage.setItem("kadri_geometry_player_id_v1",playerId);
   state.playerName=name;localStorage.setItem("kadri_geometry_player_name",name);
   const leaving=state.awaitingScoreSave;state.awaitingScoreSave=false;persist();
-  $("saveStatus").textContent="تم تحديث سجلك السابق بالاسم والنتيجة والمرحلة والتصنيف الجديد دون إضافة سجل مكرر. 🏆";
+  $("saveStatus").textContent="تم حفظ نتيجتك بنجاح. 🏆";
   await loadTopPlayers();
   if(leaving){window.setTimeout(()=>{window.location.href="./index.html";},900);}else{window.setTimeout(resetRun,1000);}
  }catch(err){console.error(err);$("saveStatus").textContent="تعذّر تسجيل النتيجة. انشر قواعد Firestore المحدّثة ثم أعد المحاولة.";$("saveBtn").disabled=false;}
