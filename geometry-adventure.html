@@ -311,7 +311,7 @@ rectdims2:'<svg viewBox="0 0 360 170" role="img"><rect class="shape" x="75" y="3
 
 
 let db=null, firebaseReady=false;
-let fbCollection,fbAddDoc,fbGetDocs,fbQuery,fbOrderBy,fbLimit,fbServerTimestamp;
+let fbCollection,fbAddDoc,fbGetDocs,fbQuery,fbOrderBy,fbLimit,fbServerTimestamp,fbDoc,fbSetDoc;
 async function setupFirebase(){
  try{
   const [appModule,storeModule,configModule]=await Promise.all([
@@ -323,7 +323,7 @@ async function setupFirebase(){
   db=storeModule.getFirestore(app);
   fbCollection=storeModule.collection;fbAddDoc=storeModule.addDoc;fbGetDocs=storeModule.getDocs;
   fbQuery=storeModule.query;fbOrderBy=storeModule.orderBy;fbLimit=storeModule.limit;
-  fbServerTimestamp=storeModule.serverTimestamp;
+  fbServerTimestamp=storeModule.serverTimestamp;fbDoc=storeModule.doc;fbSetDoc=storeModule.setDoc;
   firebaseReady=true;
   loadTopPlayers();
  }catch(err){console.warn("Leaderboard unavailable; local play remains enabled.",err);}
@@ -335,7 +335,7 @@ let locked = false;
 let timer = null;
 
 function defaultState(){
- return {score:0,hearts:3,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,pendingScore:0,seenQuestions:{},answerSlot:0,thresholdVersion:2};
+ return {score:0,hearts:3,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,awaitingScoreSave:false,pendingScore:0,seenQuestions:{},answerSlot:0,thresholdVersion:2};
 }
 function loadState(){
  try{
@@ -506,12 +506,15 @@ function answerQuestion(index,button){
  }
 }
 function showGameOver(){
- $("gameCard").classList.add("hidden");
- $("gameOverCard").classList.remove("hidden");
- $("gameOverText").textContent=state.questionPoolExhausted?"أكملت جميع الأسئلة المتاحة في هذه المرحلة دون تكرار! جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة. أضفنا نهاية للمغامرة بدلاً من إعادة أي سؤال سبق أن رأيته.":"جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة قبل نفاد القلوب. تم حفظ أفضل نتيجة على هذا الهاتف. بعد تسجيل النتيجة أو بدء مغامرة جديدة سيبدأ رصيد الجولة من الصفر.";
- $("playerName").value=state.playerName||"";
- $("saveStatus").textContent="";
- $("saveBtn").disabled=false;
+  $("gameCard").classList.add("hidden");
+  $("gameOverCard").classList.remove("hidden");
+  $("gameOverCard").querySelector("h2").textContent=state.awaitingScoreSave?"تسجيل النتيجة قبل الخروج":"انتهت القلوب الثلاثة!";
+  $("gameOverText").textContent=state.awaitingScoreSave?"اكتب اسمك لتسجيل نتيجتك الحالية وتصنيفك في لوحة الأبطال قبل الخروج.":"جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة قبل نفاد القلوب. تم حفظ أفضل نتيجة على هذا الهاتف. بعد تسجيل النتيجة أو بدء مغامرة جديدة سيبدأ رصيد الجولة من الصفر.";
+  $("gameOverCard").querySelector("p.sub").textContent=state.awaitingScoreSave?"سيبقى تقدمك وقلوبك محفوظة كما هي عند الخروج.":"سجّل اسمك لإضافة نتيجتك إلى لوحة أفضل 10 أبطال.";
+  $("playerName").value=state.playerName||"";
+  $("saveStatus").textContent="";
+  $("saveBtn").disabled=false;
+  $("newGameBtn").classList.toggle("hidden",state.awaitingScoreSave);
 }
 function resetRun(){
  state.score=0;state.hearts=3;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;state.thresholdVersion=2;
@@ -521,37 +524,29 @@ function resetRun(){
  renderQuestion();
 }
 $("pauseBtn").addEventListener("click",()=>{
- // Voluntary exit is not a failure: preserve score, hearts, unlocked stages and checkpoint.
+ state.pendingScore=Number(state.score||0);
+ state.awaitingScoreSave=true;
  persist();
- $("pauseBtn").disabled=true;
- $("pauseBtn").textContent="تم الحفظ ✓";
- $("feedback").className="feedback success";
- $("feedback").textContent="تم حفظ نتيجتك وتقدمك وقلوبك على هذا الهاتف. لن تخسر أي نقاط بسبب الخروج.";
- window.setTimeout(()=>{window.location.href="./index.html";},700);
+ showGameOver();
 });
 $("newGameBtn").addEventListener("click",resetRun);
 $("saveForm").addEventListener("submit",async e=>{
  e.preventDefault();
  const name=$("playerName").value.trim().replace(/\s+/g," ");
  if(name.length<2){$("saveStatus").textContent="اكتب اسمك الكامل بشكل صحيح.";return;}
- if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. يمكنك بدء مغامرة جديدة، وستبقى أفضل نتيجة محفوظة على هاتفك.";return;}
+ if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. اتصل بالإنترنت ثم أعد المحاولة؛ تقدمك محفوظ.";return;}
  $("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ تسجيل نتيجتك...";
  try{
   const leaderboardScore=Number(Math.max(state.best||0,state.pendingScore||0,state.score||0));
-  await fbAddDoc(fbCollection(db,"geometryAdventureScores"),{
-   name,score:leaderboardScore,stage:Number(state.stage),best:leaderboardScore,
-   createdAt:fbServerTimestamp()
-  });
-  state.playerName=name;persist();
-  localStorage.setItem("kadri_geometry_player_name",name);
-  $("saveStatus").textContent="تم تسجيل نتيجتك في لوحة أفضل 10 أبطال! 🏆";
+  let playerId=localStorage.getItem("kadri_geometry_player_id_v1");
+  if(!playerId){playerId=crypto.randomUUID?crypto.randomUUID():("p"+Date.now().toString(36)+Math.random().toString(36).slice(2));localStorage.setItem("kadri_geometry_player_id_v1",playerId);}
+  await fbSetDoc(fbDoc(db,"geometryAdventureScores",playerId),{playerId,name,score:leaderboardScore,stage:Number(state.stage),rank:rankFor(leaderboardScore),best:leaderboardScore,createdAt:fbServerTimestamp()});
+  state.playerName=name;localStorage.setItem("kadri_geometry_player_name",name);
+  const leaving=state.awaitingScoreSave;state.awaitingScoreSave=false;persist();
+  $("saveStatus").textContent="تم تحديث سجلك السابق بالاسم والنتيجة والمرحلة والتصنيف الجديد دون إضافة سجل مكرر. 🏆";
   await loadTopPlayers();
-  window.setTimeout(resetRun,1000);
- }catch(err){
-  console.error(err);
-  $("saveStatus").textContent="تعذّر تسجيل النتيجة. تحقق من الإنترنت وحاول مجدداً.";
-  $("saveBtn").disabled=false;
- }
+  if(leaving){window.setTimeout(()=>{window.location.href="./index.html";},900);}else{window.setTimeout(resetRun,1000);}
+ }catch(err){console.error(err);$("saveStatus").textContent="تعذّر تسجيل النتيجة. انشر قواعد Firestore المحدّثة ثم أعد المحاولة.";$("saveBtn").disabled=false;}
 });
 function renderTopPlayers(rows){
  if(!rows.length){$("topPlayers").innerHTML='<p class="sub">لا توجد نتائج بعد. كن أول بطل هندسي! 🧭</p>';return;}
@@ -576,7 +571,7 @@ function restore(){
   const savedName=localStorage.getItem("kadri_geometry_player_name");
   if(savedName&&!state.playerName)state.playerName=savedName;
  }catch(_){}
- if(state.ended){showGameOver();}else{renderQuestion();}
+ if(state.ended||state.awaitingScoreSave){showGameOver();}else{renderQuestion();}
 }
 restore();
 setupFirebase();
