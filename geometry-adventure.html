@@ -553,7 +553,7 @@ function renderTopPlayers(rows){
  const medals=["🥇","🥈","🥉"];
  $("topPlayers").innerHTML=rows.map((d,i)=>{
   const safe=String(d.name||"بطل").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-  return '<div class="score-row"><span class="rank">'+(medals[i]||("#"+(i+1)))+'</span><strong>'+safe+'</strong><strong>'+Number(d.score||0).toLocaleString("ar-DZ")+' نقطة</strong></div>';
+  return '<div class="score-row"><span class="rank">'+(medals[i]||("#"+(i+1)))+'</span><strong>'+safe+'</strong><strong>'+Number(d.score||0).toLocaleString("ar-DZ")+' نقطة<br><small>'+String(d.rank||rankFor(Number(d.score||0)))+'</small></strong></div>';
  }).join("");
 }
 async function loadTopPlayers(){
@@ -561,7 +561,7 @@ async function loadTopPlayers(){
  if(!firebaseReady)return;
  try{
   const snap=await fbGetDocs(fbQuery(fbCollection(db,"geometryAdventureScores"),fbOrderBy("score","desc"),fbLimit(10)));
-  const rows=snap.docs.map(doc=>{const d=doc.data();return {name:String(d.name||"بطل"),score:Number(d.score||0)};});
+  const rows=snap.docs.map(doc=>{const d=doc.data();return {name:String(d.name||"بطل"),score:Number(d.score||0),rank:String(d.rank||rankFor(Number(d.score||0)))};});
   renderTopPlayers(rows);
   try{localStorage.setItem(LEADER_CACHE,JSON.stringify(rows));}catch(_){}
  }catch(err){console.warn("Leaderboard unavailable",err);}
