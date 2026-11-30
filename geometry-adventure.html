@@ -90,7 +90,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
   <div class="question" id="questionText">جارٍ إعداد التحدي...</div>
   <div class="options" id="options"></div>
   <div class="feedback" id="feedback" aria-live="polite"></div>
-  <div class="actions"><button class="secondary" id="pauseBtn" type="button">حفظ والخروج</button></div>
+  <div class="actions"><button class="secondary" id="pauseBtn" type="button">حفظ النتائج والخروج</button></div>
 </section>
 
 <section class="card hidden" id="gameOverCard">
@@ -423,9 +423,13 @@ function resetRun(){
  renderQuestion();
 }
 $("pauseBtn").addEventListener("click",()=>{
+ // Voluntary exit is not a failure: preserve score, hearts, unlocked stages and checkpoint.
  persist();
+ $("pauseBtn").disabled=true;
+ $("pauseBtn").textContent="تم الحفظ ✓";
  $("feedback").className="feedback success";
- $("feedback").textContent="تم حفظ تقدمك على هذا الهاتف. يمكنك العودة لاحقاً وإكمال المغامرة.";
+ $("feedback").textContent="تم حفظ نتيجتك وتقدمك وقلوبك على هذا الهاتف. لن تخسر أي نقاط بسبب الخروج.";
+ window.setTimeout(()=>{window.location.href="./index.html";},700);
 });
 $("newGameBtn").addEventListener("click",resetRun);
 $("saveForm").addEventListener("submit",async e=>{
