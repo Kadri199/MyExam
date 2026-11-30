@@ -34,6 +34,12 @@ async function enableNative(role) {
   await PushNotifications.addListener("pushNotificationReceived", notification => {
     console.info("Kadri_Class notification received:", notification.title || "");
   });
+  await PushNotifications.addListener("pushNotificationActionPerformed", action => {
+    const target = action.notification?.data?.url;
+    if (typeof target === "string" && target.startsWith("https://kadri199.github.io/MyExam/")) {
+      window.location.href = target;
+    }
+  });
   await new Promise(async (resolve, reject) => {
     await PushNotifications.addListener("registration", async ({ value }) => {
       try {
