@@ -88,7 +88,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
     <div class="stage-caption"><span id="stageProgressText">التقدم نحو المرحلة التالية</span><strong id="nextTarget">100 نقطة</strong></div>
     <div class="stagebar" style="margin:5px 0 8px"><div id="stageProgress"></div></div>
     <div style="text-align:center;font-weight:800;font-size:.85rem">القلوب المتبقية</div>
-    <div class="hearts" id="hearts" aria-label="ثلاثة قلوب" style="margin:3px 0">❤️ ❤️ ❤️</div>
+    <div class="hearts" id="hearts" aria-label="خمسة قلوب" style="margin:3px 0">❤️ ❤️ ❤️ ❤️ ❤️</div>
   </div>
   <div class="question" id="questionText">جارٍ إعداد التحدي...</div>
   <div class="diagram-box hidden" id="questionDiagram" aria-label="رسم هندسي للسؤال"></div>
@@ -99,7 +99,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
 
 <section class="card hidden" id="gameOverCard">
   <div style="font-size:3rem;text-align:center">💔 🏁</div>
-  <h2 style="text-align:center">انتهت القلوب الثلاثة!</h2>
+  <h2 style="text-align:center">انتهت الجولة!</h2>
   <p class="sub" style="text-align:center" id="gameOverText"></p>
   <p class="sub" style="text-align:center">سجّل اسمك لإضافة نتيجتك إلى لوحة أفضل 10 أبطال.</p>
   <form id="saveForm">
@@ -354,7 +354,7 @@ let locked = false;
 let timer = null;
 
 function defaultState(){
- return {score:0,hearts:3,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,awaitingScoreSave:false,pendingScore:0,seenQuestions:{},answerSlot:0,thresholdVersion:2};
+ return {score:0,hearts:5,stage:1,unlocked:1,stageCorrect:0,checkpointScore:0,checkpointStage:1,questionNo:1,best:0,playerName:"",ended:false,awaitingScoreSave:false,pendingScore:0,seenQuestions:{},answerSlot:0,thresholdVersion:2};
 }
 function loadState(){
  try{
@@ -395,7 +395,7 @@ function updateUI(){
  $("score").textContent=state.score.toLocaleString("ar-DZ");
  $("stageNumber").textContent=state.stage+" / 5";
  $("rankName").textContent=rankFor(state.score);
- $("hearts").innerHTML=Array.from({length:3},(_,i)=>'<span class="heart '+(i>=state.hearts?'lost':'')+'">❤️</span>').join("");
+ $("hearts").innerHTML=Array.from({length:5},(_,i)=>'<span class="heart '+(i>=state.hearts?'lost':'')+'">❤️</span>').join("");
  $("hearts").setAttribute("aria-label",state.hearts+" قلوب متبقية");
  const next=state.stage<5?thresholds[state.stage]:null;
  if(next!==null){
@@ -473,6 +473,33 @@ function renderQuestion(){
  updateUI();
  persist();
 }
+function retrySameQuestion(){
+ if(!currentQuestion||state.ended)return;
+ locked=false;
+ $("options").innerHTML="";
+ currentQuestion.choices.forEach((choice,index)=>{
+  const btn=document.createElement("button");
+  btn.type="button";btn.className="option";btn.textContent=choice.text;
+  btn.addEventListener("click",()=>answerQuestion(index,btn));
+  $("options").appendChild(btn);
+ });
+}
+function restartCurrentStageAfterHearts(){
+ const failedStage=state.stage;
+ const stageQuestionTexts=new Set(stageQuestions[failedStage-1].map(item=>item.q));
+ const history=Array.isArray(state.seenQuestions)?state.seenQuestions:[];
+ state.seenQuestions=history.filter(question=>!stageQuestionTexts.has(question));
+ state.score=state.checkpointScore;
+ state.stage=state.checkpointStage;
+ state.hearts=5;
+ state.stageCorrect=0;
+ state.questionNo=1;
+ state.ended=false;
+ $("feedback").className="feedback notice";
+ $("feedback").textContent="نفدت القلوب الخمسة! ستبدأ المرحلة من جديد. نقاط المراحل السابقة محفوظة.";
+ updateUI();persist();
+ timer=window.setTimeout(()=>{if(!state.ended)renderQuestion();},1600);
+}
 function answerQuestion(index,button){
  if(locked||state.ended)return;
  locked=true;
@@ -505,29 +532,20 @@ function answerQuestion(index,button){
  }else{
   button.classList.add("wrong");
   state.hearts=Math.max(0,state.hearts-1);
-  const lostInStage=Math.max(0,state.score-state.checkpointScore);
-  state.score=state.checkpointScore;
-  state.stage=state.checkpointStage;
-  state.stageCorrect=0;
-  state.questionNo=1;
   $("feedback").className="feedback notice";
-  $("feedback").textContent="إجابة غير صحيحة. "+currentQuestion.e+" خسرت قلباً واحداً، وعُدت إلى بداية هذه المرحلة. خُصمت "+lostInStage+" نقطة جمعتها فيها؛ نقاط المراحل السابقة محفوظة.";
+  $("feedback").textContent="إجابة غير صحيحة. "+currentQuestion.e+" خسرت قلباً واحداً. حاول مرة أخرى في السؤال نفسه.";
   updateUI();persist();
   if(state.hearts===0){
-   state.pendingScore=state.score;
-   state.ended=true;
-   state.best=Math.max(state.best,state.score);
-   persist();
-   timer=window.setTimeout(showGameOver,1300);
+   restartCurrentStageAfterHearts();
   }else{
-   timer=window.setTimeout(()=>{if(!state.ended)renderQuestion();},1800);
+   timer=window.setTimeout(()=>{if(!state.ended)retrySameQuestion();},1200);
   }
  }
 }
 function showGameOver(){
   $("gameCard").classList.add("hidden");
   $("gameOverCard").classList.remove("hidden");
-  $("gameOverCard").querySelector("h2").textContent=state.awaitingScoreSave?"تسجيل النتيجة قبل الخروج":"انتهت القلوب الثلاثة!";
+  $("gameOverCard").querySelector("h2").textContent=state.awaitingScoreSave?"تسجيل النتيجة قبل الخروج":"انتهت الجولة!";
   $("gameOverText").textContent=state.awaitingScoreSave?"اكتب اسمك لتسجيل نتيجتك الحالية وتصنيفك في لوحة الأبطال قبل الخروج.":"جمعت "+Number(state.pendingScore||state.score).toLocaleString("ar-DZ")+" نقطة قبل نفاد القلوب. تم حفظ أفضل نتيجة على هذا الهاتف. بعد تسجيل النتيجة أو بدء مغامرة جديدة سيبدأ رصيد الجولة من الصفر.";
   $("gameOverCard").querySelector("p.sub").textContent=state.awaitingScoreSave?"سيبقى تقدمك وقلوبك محفوظة كما هي عند الخروج.":"سجّل اسمك لإضافة نتيجتك إلى لوحة أفضل 10 أبطال.";
   $("playerName").value=state.playerName||"";
@@ -536,7 +554,7 @@ function showGameOver(){
   $("newGameBtn").classList.toggle("hidden",state.awaitingScoreSave);
 }
 function resetRun(){
- state.score=0;state.hearts=3;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;state.thresholdVersion=2;
+ state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;state.thresholdVersion=2;
  persist();
  $("gameOverCard").classList.add("hidden");
  $("gameCard").classList.remove("hidden");
