@@ -156,9 +156,15 @@ async function main() {
   const devices = devicesSnap.docs
     .map(d => ({ ref: d.ref, ...d.data() }))
     .filter(d => typeof d.token === "string" && d.token.length > 20);
-  const teacherDevices = devices.filter(device =>
-    (device.roles || device.registrations?.map(item => item.role) || [device.role]).includes("teacher")
-  );
+  // Teacher-only notifications must never go to a token that is also
+  // registered for a pupil account on a shared device.
+  const teacherDevices = devices.filter(device => {
+    const registrations = Array.isArray(device.registrations)
+      ? device.registrations
+      : (device.uid ? [{ uid: device.uid, role: device.role || "student" }] : []);
+    return registrations.some(item => item.role === "teacher") &&
+      !registrations.some(item => item.role === "student");
+  });
 
   async function sendAll(title, body, tag, targetDevices = devices, targetUrl = "https://kadri199.github.io/MyExam/") {
     // Defensive token-level deduplication, even if unexpected legacy records remain.
