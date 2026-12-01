@@ -560,7 +560,7 @@ function showGameOver(){
   $("cancelSaveBtn").classList.toggle("hidden",!state.awaitingScoreSave);
 }
 function resetRun(){
- state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;state.thresholdVersion=2;
+ state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.awaitingScoreSave=false;state.pendingScore=0;state.seenQuestions={};state.answerSlot=0;state.questionPoolExhausted=false;state.thresholdVersion=2;
  persist();
  $("gameOverCard").classList.add("hidden");
  $("gameCard").classList.remove("hidden");
