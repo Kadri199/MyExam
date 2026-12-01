@@ -259,33 +259,66 @@ async function main() {
     if (sent > 0) await schedulerRef.set({ lastDailyDate: localDate }, { merge: true });
   }
 
-  // One-time alert when Wazifa 3 is the active published test.
+  // Daily reminder for whichever exam is currently published.
+  // It runs at 19:00 Algeria time and repeats once per local day only while
+  // the active exam's configured startAt/endAt window is open.
   const examsSnap = await db.doc("settings/exams").get();
-  const activeTestId = examsSnap.exists ? (examsSnap.data().activeTestId || "") : "";
-  if (activeTestId === "wazifa3" && scheduler.lastWazifa3Notified !== "wazifa3") {
-    // Exclude pupils who have already submitted Wazifa 3; keep teacher devices eligible.
-    const submittedSnap = await db.collection("submissions")
-      .where("testId", "==", "wazifa3")
-      .get();
-    const submittedUids = new Set(
-      submittedSnap.docs.map(doc => doc.data().studentUid).filter(Boolean)
-    );
-    const wazifa3Devices = devices.filter(device => {
-      const registrations = Array.isArray(device.registrations)
-        ? device.registrations
-        : [{ uid: device.uid, role: device.role || "student" }];
-      return registrations.some(registration =>
-        registration.role === "teacher" ||
-        (registration.role === "student" && !submittedUids.has(registration.uid))
-      );
-    });
-    const sent = await sendAll(
-      "📝 تم نشر الوظيفة 03",
-      "الوظيفة 03 متاحة الآن على Kadri_Class. ادخل إلى ملفك الشخصي وابدأ الإنجاز!",
-      "wazifa3",
-      wazifa3Devices
-    );
-    if (sent > 0) await schedulerRef.set({ lastWazifa3Notified: "wazifa3" }, { merge: true });
+  const examsMeta = examsSnap.exists ? examsSnap.data() : {};
+  const activeTestId = typeof examsMeta.activeTestId === "string" ? examsMeta.activeTestId : "";
+  if (activeTestId && localHour >= 19) {
+    const activeExamSnap = await db.collection("examTests").doc(activeTestId).get();
+    if (activeExamSnap.exists) {
+      const activeExam = activeExamSnap.data();
+      const startAt = Number(activeExam.startAt);
+      const endAt = Number(activeExam.endAt);
+      const isWithinExamPeriod =
+        Number.isFinite(startAt) && Number.isFinite(endAt) &&
+        now >= startAt && now <= endAt;
+
+      const dailyExamPushKey = activeTestId + "|" + localDate;
+      if (isWithinExamPeriod && scheduler.lastActiveExamDailyPushKey !== dailyExamPushKey) {
+        const submittedSnap = await db.collection("submissions")
+          .where("testId", "==", activeTestId)
+          .get();
+        const submittedUids = new Set(
+          submittedSnap.docs.map(item => item.data().studentUid).filter(Boolean)
+        );
+
+        // Teacher-only devices always remain eligible. Pupil devices are
+        // eligible only while at least one registered pupil has not submitted.
+        // A mixed teacher+pupil token is deliberately excluded to avoid leaking
+        // teacher-targeted notifications to a pupil on a shared device.
+        const activeExamDevices = devices.filter(device => {
+          const registrations = Array.isArray(device.registrations)
+            ? device.registrations
+            : (device.uid ? [{ uid: device.uid, role: device.role || "student" }] : []);
+          const hasTeacher = registrations.some(item => item.role === "teacher");
+          const hasPupil = registrations.some(item => item.role === "student");
+          if (hasTeacher) return !hasPupil;
+          return registrations.some(item =>
+            item.role === "student" && item.uid && !submittedUids.has(item.uid)
+          );
+        });
+
+        const examTitle = String(activeExam.title || examsMeta.tests?.find(item => item.id === activeTestId)?.title || "الوظيفة النشطة");
+        const sent = await sendAll(
+          "📝 تذكير: " + examTitle,
+          "ما زالت " + examTitle + " متاحة. ادخل إلى ملفك الشخصي وأكمل إجاباتك قبل انتهاء مدتها.",
+          "active-exam-daily-" + activeTestId + "-" + localDate,
+          activeExamDevices
+        );
+        if (sent > 0) {
+          await schedulerRef.set({
+            lastActiveExamDailyPushKey: dailyExamPushKey,
+            lastActiveExamDailyPushAt: admin.firestore.FieldValue.serverTimestamp()
+          }, { merge: true });
+        }
+      } else if (!isWithinExamPeriod) {
+        console.log("Active exam is outside its configured period; daily push skipped:", activeTestId);
+      }
+    } else {
+      console.log("Active exam document not found; daily push skipped:", activeTestId);
+    }
   }
 
   // Notify teacher devices once for every newly registered pupil profile.
