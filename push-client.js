@@ -2,7 +2,7 @@ import { Capacitor } from "https://esm.sh/@capacitor/core@7.4.3";
 import { PushNotifications } from "https://esm.sh/@capacitor/push-notifications@7.0.2";
 import { getMessaging, getToken, onMessage, isSupported } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging.js";
 import { getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, setDoc, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, runTransaction, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 const VAPID_KEY = "BEuDLpWGSl8H_c9WCqyd5h3Ip4m5HtwZoxW8--Toexb1sF13o_udKISDIfP0vQS8PNlfxM1bvlpr-hA8gxknwAg";
@@ -15,15 +15,36 @@ async function saveToken(token, role, platform) {
   const { db, auth } = getServices();
   const user = auth.currentUser;
   if (!user || !token) throw new Error("سجّل الدخول أولاً ثم أعد المحاولة.");
-  // Keep registrations separate for each signed-in account and role.
-  // A shared phone may be used by both a student and the teacher; hashing
-  // only the FCM token would make one account collide with the other's record.
-  const identity = `${user.uid}:${role}:${token}`;
-  const id = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(identity));
-  const docId = [...new Uint8Array(id)].map(x => x.toString(16).padStart(2, "0")).join("");
-  await setDoc(doc(db, "pushDevices", docId), {
-    uid: user.uid, role, token, platform, updatedAt: serverTimestamp()
-  }, { merge: true });
+
+  // One canonical Firestore document per FCM endpoint/token, independent
+  // of account or role. Preserve multiple account associations on shared devices.
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
+  const docId = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
+  const deviceRef = doc(db, "pushDevices", docId);
+
+  await runTransaction(db, async transaction => {
+    const snapshot = await transaction.get(deviceRef);
+    const data = snapshot.exists() ? snapshot.data() : {};
+    const registrations = Array.isArray(data.registrations)
+      ? [...data.registrations]
+      : (data.uid ? [{ uid: data.uid, role: data.role || "student", platform: data.platform || "unknown" }] : []);
+    const nextRegistration = { uid: user.uid, role, platform };
+    const key = item => item.uid + "|" + item.role;
+    const byIdentity = new Map(registrations
+      .filter(item => item && typeof item.uid === "string" && typeof item.role === "string")
+      .map(item => [key(item), item]));
+    byIdentity.set(key(nextRegistration), nextRegistration);
+    const merged = [...byIdentity.values()];
+
+    transaction.set(deviceRef, {
+      token,
+      registrations: merged,
+      uids: [...new Set(merged.map(item => item.uid))],
+      roles: [...new Set(merged.map(item => item.role))],
+      platform,
+      updatedAt: serverTimestamp()
+    }, { merge: true });
+  });
 }
 
 async function enableNative(role) {
