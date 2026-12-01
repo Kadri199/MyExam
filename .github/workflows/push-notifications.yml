@@ -1,6 +1,8 @@
 name: Send Kadri_Class push notifications
 
 on:
+  schedule:
+    - cron: "0 18 * * *" # 19:00 in Algeria (UTC+1)
   workflow_dispatch:
     inputs:
       send_test:
