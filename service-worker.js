@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "my-exam-v47";
+const CACHE_NAME = "my-exam-v48";
 
 const FILES_TO_CACHE = [
   "./",
@@ -8,6 +8,7 @@ const FILES_TO_CACHE = [
   "./multiplication-game.html",
   "./decimal-fractions-game.html",
   "./geometry-adventure.html",
+  "./game-celebration.js",
   "./admin.html",
   "./exam-editor.html",
   "./style.css",
