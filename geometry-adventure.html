@@ -122,6 +122,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
 </main>
 <footer>Kadri_Class — المعرفة تصنع التميز</footer>
 
+<script src="./game-celebration.js" defer></script>
 <script type="module">
 const $ = id => document.getElementById(id);
 const STORAGE_KEY = "kadri_geometry_adventure_v1";
@@ -586,6 +587,7 @@ function normalizePlayerName(value){
 }
 $("saveForm").addEventListener("submit",async e=>{
  e.preventDefault();
+ window.KadriGameEffects?.prepareAudio();
  const name=$("playerName").value.trim().replace(/\s+/g," ");
  if(name.length<2){$("saveStatus").textContent="اكتب اسمك الكامل بشكل صحيح.";return;}
  if(!firebaseReady){$("saveStatus").textContent="لا يوجد اتصال بقاعدة النتائج الآن. اتصل بالإنترنت ثم أعد المحاولة؛ تقدمك محفوظ.";return;}
@@ -609,6 +611,7 @@ $("saveForm").addEventListener("submit",async e=>{
   let playerId=previousBest?previousBest.id:localStorage.getItem("kadri_geometry_player_id_v1");
   if(!playerId)playerId=crypto.randomUUID?crypto.randomUUID():("p"+Date.now().toString(36)+Math.random().toString(36).slice(2));
   await fbSetDoc(fbDoc(db,"geometryAdventureScores",playerId),{playerId,name,score:leaderboardScore,stage:Number(state.stage),rank:rankFor(leaderboardScore),best:leaderboardScore,createdAt:fbServerTimestamp()});
+  if(leaderboardScore>Number(previousBest?.data.score||0)) window.KadriGameEffects?.celebrate({title:"رقم قياسي جديد!",subtitle:"أحسنت! لقد حققت أفضل نتيجة باسمك في مغامرة الهندسة."});
   localStorage.setItem("kadri_geometry_player_id_v1",playerId);
   state.playerName=name;localStorage.setItem("kadri_geometry_player_name",name);
   const leaving=state.awaitingScoreSave;state.awaitingScoreSave=false;persist();
