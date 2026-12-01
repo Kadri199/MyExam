@@ -65,6 +65,7 @@ input{width:min(300px,95%);font-size:1.15rem;text-align:center;padding:13px;bord
 <div id="topPlayers"><p class="sub">جارٍ تحميل الترتيب...</p></div>
 </section>
 </main>
+<script src="./game-celebration.js" defer></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -114,7 +115,7 @@ function choose(value,btn){
 }
 function endGame(reason){if(finished)return;finished=true;$("play").classList.add("hidden");$("finish").classList.remove("hidden");$("finishTitle").textContent=reason==="wrong"?"انتهى السباق! لا تستسلم 💪":"أحسنت، أنهيت السباق! 🌟";$("finalText").textContent="أجبت إجابة صحيحة عن "+correct+" سؤالاً، وجمعت "+score+" نقطة، وقطعت مسافة "+(distance>=1000?(distance/1000).toFixed(1)+" كم":distance+" متراً")+"."; $("playerName").value="";$("saveStatus").textContent="";$("saveBtn").disabled=false;}
 $("leave").addEventListener("click",()=>endGame("leave"));
-$("saveForm").addEventListener("submit",async e=>{e.preventDefault();const name=$("playerName").value.trim().replace(/\s+/g," ");if(name.length<2){$("saveStatus").textContent="اكتب اسمك بشكل صحيح.";return}$("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ حفظ نتيجتك...";try{await addDoc(collection(db,"decimalFractionScores"),{name,score,correct,distance,createdAt:serverTimestamp()});$("saveStatus").textContent="تم تسجيل نتيجتك بنجاح! بالتوفيق 🏆";await loadTopPlayers()}catch(err){console.error(err);$("saveStatus").textContent="تعذّر حفظ النتيجة. تحقق من الاتصال وحاول مجدداً.";$("saveBtn").disabled=false}});
+$("saveForm").addEventListener("submit",async e=>{e.preventDefault();window.KadriGameEffects?.prepareAudio();const name=$("playerName").value.trim().replace(/\s+/g," ");if(name.length<2){$("saveStatus").textContent="اكتب اسمك بشكل صحيح.";return}$("saveBtn").disabled=true;$("saveStatus").textContent="جارٍ حفظ نتيجتك...";try{const allScores=await getDocs(collection(db,"decimalFractionScores"));const key=name.normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").trim().replace(/\s+/g," ").toLowerCase();const previousBest=allScores.docs.map(x=>x.data()).filter(x=>String(x.name||"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").trim().replace(/\s+/g," ").toLowerCase()===key).reduce((best,x)=>Math.max(best,Number(x.score||0)),0);const isNewRecord=score>previousBest;await addDoc(collection(db,"decimalFractionScores"),{name,score,correct,distance,createdAt:serverTimestamp()});$("saveStatus").textContent="تم تسجيل نتيجتك بنجاح! بالتوفيق 🏆";if(isNewRecord)window.KadriGameEffects?.celebrate({title:"رقم قياسي جديد!",subtitle:"رائع! لقد حطّمت أفضل نتيجة لك في سباق الكسور العشرية."});await loadTopPlayers()}catch(err){console.error(err);$("saveStatus").textContent="تعذّر حفظ النتيجة. تحقق من الاتصال وحاول مجدداً.";$("saveBtn").disabled=false}});
 $("again").addEventListener("click",()=>{questionNumber=1;correct=0;score=0;distance=0;locked=false;finished=false;$("finish").classList.add("hidden");$("play").classList.remove("hidden");renderQuestion()});
 function renderTopPlayers(rows){
  if(!rows.length){$("topPlayers").innerHTML='<p class="sub">لا توجد نتائج بعد. كن أول بطل! 🚀</p>';return;}
