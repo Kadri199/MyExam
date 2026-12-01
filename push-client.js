@@ -84,8 +84,9 @@ async function enableWeb(role) {
   if (!("Notification" in window) || !("serviceWorker" in navigator)) {
     throw new Error("هذا المتصفح لا يدعم الإشعارات.");
   }
-  const permission = await Notification.requestPermission();
-  if (permission !== "granted") throw new Error("لم تسمح بإرسال الإشعارات.");
+  let permission = Notification.permission;
+  if (permission === "default") permission = await Notification.requestPermission();
+  if (permission !== "granted") throw new Error("لم تسمح بإرسال الإشعارات. يمكنك تفعيلها من إعدادات الهاتف.");
   const registration = await navigator.serviceWorker.register("./service-worker.js");
   if (!(await isSupported())) throw new Error("خدمة الإشعارات غير مدعومة في هذا المتصفح.");
   const { app } = getServices();
@@ -102,6 +103,14 @@ async function enableWeb(role) {
     };
     navigator.serviceWorker.ready.then(reg => reg.showNotification(title, options));
   });
+}
+
+export async function hasKadriNotificationPermission() {
+  if (Capacitor.isNativePlatform()) {
+    const permission = await PushNotifications.checkPermissions();
+    return permission.receive === "granted";
+  }
+  return "Notification" in window && Notification.permission === "granted";
 }
 
 export async function enableKadriNotifications(role) {
