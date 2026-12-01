@@ -505,11 +505,9 @@ function answerQuestion(index,button){
  locked=true;
  const selected=currentQuestion.choices[index];
  const buttons=[...$("options").querySelectorAll("button")];
- buttons.forEach((b,i)=>{
-  b.disabled=true;
-  if(currentQuestion.choices[i].correct)b.classList.add("correct");
- });
+ buttons.forEach(b=>{b.disabled=true;});
  if(selected.correct){
+  button.classList.add("correct");
   state.score+=10;
   state.best=Math.max(state.best,state.score);
   state.stageCorrect++;
@@ -536,7 +534,12 @@ function answerQuestion(index,button){
   $("feedback").textContent="إجابة غير صحيحة. "+currentQuestion.e+" خسرت قلباً واحداً. حاول مرة أخرى في السؤال نفسه.";
   updateUI();persist();
   if(state.hearts===0){
-   restartCurrentStageAfterHearts();
+   const correctIndex=currentQuestion.choices.findIndex(choice=>choice.correct);
+   const correctButton=buttons[correctIndex];
+   if(correctButton)correctButton.classList.add("correct");
+   $("feedback").textContent="نفدت القلوب الخمسة! الإجابة الصحيحة هي: "+currentQuestion.a;
+   updateUI();persist();
+   timer=window.setTimeout(()=>{if(!state.ended)restartCurrentStageAfterHearts();},1800);
   }else{
    timer=window.setTimeout(()=>{if(!state.ended)retrySameQuestion();},1200);
   }
