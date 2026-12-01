@@ -595,7 +595,7 @@ async function openStudentProfile() {
         <div class="profile-item"><span>الاختبارات المكتملة</span><strong>${completed}</strong></div>
         <div class="profile-item"><span>أفضل علامة مسجلة</span><strong>${bestMark}</strong></div>
       </div>
-      <div style="margin:14px 0;padding:14px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;">
+      <div id="studentPushPanel" style="margin:14px 0;padding:14px;border:1px solid #93c5fd;border-radius:12px;background:#eff6ff;">
         <strong>🔔 فعّل إشعارات Kadri_Class</strong>
         <p class="muted small" style="margin:6px 0 10px;">لتصلك التذكيرات اليومية والإشعارات الهامة والوظائف الجديدة.</p>
         <button id="enableStudentPushBtn" class="primary" type="button" style="width:100%;">تفعيل الإشعارات</button>
@@ -613,22 +613,39 @@ async function openStudentProfile() {
     `;
     $("studentProfileCard").scrollIntoView({ behavior: "smooth", block: "start" });
 
-    $("enableStudentPushBtn").onclick = async () => {
-      const button = $("enableStudentPushBtn");
-      const status = $("studentPushStatus");
-      button.disabled = true;
-      status.textContent = "جارٍ طلب الإذن وتسجيل جهازك...";
+    const pushPanel = $("studentPushPanel");
+    const pushButton = $("enableStudentPushBtn");
+    const pushStatus = $("studentPushStatus");
+
+    const registerStudentPush = async (silent = false) => {
+      pushButton.disabled = true;
+      if (!silent) pushStatus.textContent = "جارٍ تسجيل جهازك...";
       try {
         const { enableKadriNotifications } = await import("./push-client.js");
         await enableKadriNotifications("student");
-        status.textContent = "تم تفعيل تسجيل الإشعارات لهذا الجهاز. سنرسل إشعار اختبار بعد اكتمال إعداد الإرسال.";
-        button.textContent = "الإشعارات مفعّلة";
+        pushPanel.hidden = true;
       } catch (error) {
         console.error("Student push setup error:", error);
-        status.textContent = error.message || "تعذر تفعيل الإشعارات. حاول مجدداً.";
-        button.disabled = false;
+        pushStatus.textContent = error.message || "تعذر تفعيل الإشعارات. حاول مجدداً.";
+        pushButton.textContent = "إعادة المحاولة";
+        pushButton.disabled = false;
       }
     };
+
+    pushButton.onclick = () => registerStudentPush(false);
+
+    // If this device already allows notifications, register its token quietly
+    // for the signed-in pupil and hide the activation panel after success.
+    (async () => {
+      try {
+        const { hasKadriNotificationPermission } = await import("./push-client.js");
+        if (await hasKadriNotificationPermission()) {
+          await registerStudentPush(true);
+        }
+      } catch (error) {
+        console.warn("Could not check existing notification permission:", error);
+      }
+    })();
 
     $("studentLogoutBtn").onclick = async () => {
       const button = $("studentLogoutBtn");
