@@ -69,7 +69,6 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
   <div class="hero-icon">🧭 📐 🏰</div>
   <h1>مغامرة الهندسة</h1>
   <p class="sub">اكتشف العوالم الهندسية، أجب عن التحديات، واجمع النقاط لتفتح المراحل وتصبح بطل الهندسة!</p>
-  <button class="secondary" id="testCelebration" type="button">جرّب الاحتفال والصوت 🎉</button>
 </section>
 
 <section class="card" id="statusCard">
@@ -126,7 +125,6 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
 <script src="./game-celebration.js" defer></script>
 <script type="module">
 const $ = id => document.getElementById(id);
-$("testCelebration").addEventListener("click",()=>{window.KadriGameEffects?.prepareAudio();window.KadriGameEffects?.celebrate({title:"تجربة الاحتفال!",subtitle:"هكذا سيبدو الاحتفال عند تسجيل رقم قياسي جديد. 🎉"});});
 const STORAGE_KEY = "kadri_geometry_adventure_v1";
 const LEADER_CACHE = "kadri_geometry_top10_v1";
 const stageNames = [
