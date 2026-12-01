@@ -61,8 +61,28 @@ async function main() {
       if (legacyRankingSnap.exists) rankingRefs.set(uid, legacyRanking);
       for (const ref of rankingRefs.values()) await ref.delete();
 
-      const devices = await db.collection("pushDevices").where("uid", "==", uid).get();
-      for (const device of devices.docs) await device.ref.delete();
+      // Remove this pupil's registration from each device, but preserve any
+      // other account/role registered on a shared device (for example the teacher).
+      const allDeviceDocs = await db.collection("pushDevices").get();
+      for (const deviceDoc of allDeviceDocs.docs) {
+        const deviceData = deviceDoc.data();
+        const registrations = Array.isArray(deviceData.registrations)
+          ? deviceData.registrations
+          : (deviceData.uid ? [{ uid: deviceData.uid, role: deviceData.role || "student", platform: deviceData.platform || "unknown" }] : []);
+        const remaining = registrations.filter(registration => registration.uid !== uid);
+        if (remaining.length === registrations.length) continue;
+        if (!remaining.length) {
+          await deviceDoc.ref.delete();
+        } else {
+          await deviceDoc.ref.set({
+            registrations: remaining,
+            uids: [...new Set(remaining.map(item => item.uid))],
+            roles: [...new Set(remaining.map(item => item.role))],
+            uid: remaining[0].uid,
+            role: remaining[0].role
+          }, { merge: true });
+        }
+      }
 
       await db.collection("studentProfiles").doc(uid).delete();
       if (targetUser) await admin.auth().deleteUser(uid);
@@ -88,11 +108,63 @@ async function main() {
   const schedulerSnap = await schedulerRef.get();
   const scheduler = schedulerSnap.exists ? schedulerSnap.data() : {};
 
+  // Migrate legacy per-account token records into one canonical record per FCM token.
+  // Keep all account/role associations so a shared phone can still receive the
+  // correct teacher and pupil notifications without sending twice to one token.
+  const legacyDevicesSnap = await db.collection("pushDevices").get();
+  const tokenGroups = new Map();
+  for (const deviceDoc of legacyDevicesSnap.docs) {
+    const data = deviceDoc.data();
+    const token = typeof data.token === "string" ? data.token.trim() : "";
+    if (token.length <= 20) {
+      await deviceDoc.ref.delete();
+      continue;
+    }
+    const registrations = Array.isArray(data.registrations)
+      ? data.registrations
+      : (data.uid ? [{ uid: data.uid, role: data.role || "student", platform: data.platform || "unknown" }] : []);
+    const group = tokenGroups.get(token) || { docs: [], registrations: [] };
+    group.docs.push(deviceDoc);
+    group.registrations.push(...registrations);
+    tokenGroups.set(token, group);
+  }
+
+  for (const [token, group] of tokenGroups) {
+    const uniqueRegistrations = [...new Map(
+      group.registrations
+        .filter(item => item && typeof item.uid === "string" && item.uid && typeof item.role === "string")
+        .map(item => [item.uid + "|" + item.role, {
+          uid: item.uid, role: item.role, platform: item.platform || "unknown"
+        }])
+    ).values()];
+    const tokenHash = require("crypto").createHash("sha256").update(token).digest("hex");
+    const canonicalRef = db.collection("pushDevices").doc(tokenHash);
+    await canonicalRef.set({
+      token,
+      registrations: uniqueRegistrations,
+      uids: [...new Set(uniqueRegistrations.map(item => item.uid))],
+      roles: [...new Set(uniqueRegistrations.map(item => item.role))],
+      platform: uniqueRegistrations[0]?.platform || "unknown",
+      updatedAt: admin.firestore.FieldValue.serverTimestamp()
+    }, { merge: true });
+    for (const oldDoc of group.docs) {
+      if (oldDoc.id !== tokenHash) await oldDoc.ref.delete();
+    }
+  }
+
   const devicesSnap = await db.collection("pushDevices").get();
-  const devices = devicesSnap.docs.map(d => ({ ref: d.ref, ...d.data() })).filter(d => typeof d.token === "string" && d.token.length > 20);
-  const teacherDevices = devices.filter(device => device.role === "teacher");
+  const devices = devicesSnap.docs
+    .map(d => ({ ref: d.ref, ...d.data() }))
+    .filter(d => typeof d.token === "string" && d.token.length > 20);
+  const teacherDevices = devices.filter(device =>
+    (device.roles || device.registrations?.map(item => item.role) || [device.role]).includes("teacher")
+  );
 
   async function sendAll(title, body, tag, targetDevices = devices, targetUrl = "https://kadri199.github.io/MyExam/") {
+    // Defensive token-level deduplication, even if unexpected legacy records remain.
+    targetDevices = [...new Map(targetDevices
+      .filter(device => typeof device.token === "string" && device.token.length > 20)
+      .map(device => [device.token, device])).values()];
     if (!targetDevices.length) {
       console.log("No registered devices; skipped:", tag);
       return 0;
@@ -192,9 +264,15 @@ async function main() {
     const submittedUids = new Set(
       submittedSnap.docs.map(doc => doc.data().studentUid).filter(Boolean)
     );
-    const wazifa3Devices = devices.filter(device =>
-      device.role === "teacher" || !submittedUids.has(device.uid)
-    );
+    const wazifa3Devices = devices.filter(device => {
+      const registrations = Array.isArray(device.registrations)
+        ? device.registrations
+        : [{ uid: device.uid, role: device.role || "student" }];
+      return registrations.some(registration =>
+        registration.role === "teacher" ||
+        (registration.role === "student" && !submittedUids.has(registration.uid))
+      );
+    });
     const sent = await sendAll(
       "📝 تم نشر الوظيفة 03",
       "الوظيفة 03 متاحة الآن على Kadri_Class. ادخل إلى ملفك الشخصي وابدأ الإنجاز!",
