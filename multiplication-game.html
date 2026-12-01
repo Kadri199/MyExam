@@ -42,6 +42,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <div style="font-size:2.6rem">🎮 ✖️ 🌟</div>
 <h1>تحدّي الضرب المفتوح</h1>
 <p class="sub">أجب عن أكبر عدد ممكن من العمليات! كل إجابة صحيحة تمنحك 10 نقاط. تنتهي الجولة عند أول إجابة خاطئة أو عندما تختار التوقف.</p>
+<button class="secondary" id="testCelebration" type="button">جرّب الاحتفال والصوت 🎉</button>
 <div class="stats">
 <div class="stat">السؤال<strong id="count">1</strong></div>
 <div class="stat">النقاط<strong id="score">0</strong></div>
@@ -83,6 +84,7 @@ import { firebaseConfig } from "./firebase-config.js";
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const $ = id => document.getElementById(id);
+$("testCelebration").addEventListener("click",()=>{window.KadriGameEffects?.prepareAudio();window.KadriGameEffects?.celebrate({title:"تجربة الاحتفال!",subtitle:"هكذا سيبدو الاحتفال عند تسجيل رقم قياسي جديد. 🎉"});});
 let a=1,b=1,questionNumber=1,score=0,correct=0,answered=false,finished=false;
 
 function updateStats(){
