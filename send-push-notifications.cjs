@@ -249,8 +249,23 @@ async function main() {
     }
   }
 
-  // Daily 19:00 reminder (Algeria time). GitHub's scheduler polls every five minutes.
-  if (localHour >= 19 && scheduler.lastDailyDate !== localDate) {
+  // Keep the general daily reminder for days without an active exam.
+  // During an active exam, its dedicated 19:00 reminder replaces this message
+  // so pupils do not receive two notifications at the same time.
+  let hasActiveExamToday = false;
+  const dailyMetaSnap = await db.doc("settings/exams").get();
+  const dailyActiveTestId = dailyMetaSnap.exists ? (dailyMetaSnap.data().activeTestId || "") : "";
+  if (dailyActiveTestId) {
+    const dailyExamSnap = await db.collection("examTests").doc(dailyActiveTestId).get();
+    if (dailyExamSnap.exists) {
+      const dailyExam = dailyExamSnap.data();
+      const dailyStartAt = Number(dailyExam.startAt);
+      const dailyEndAt = Number(dailyExam.endAt);
+      hasActiveExamToday = Number.isFinite(dailyStartAt) && Number.isFinite(dailyEndAt) &&
+        now >= dailyStartAt && now <= dailyEndAt;
+    }
+  }
+  if (localHour >= 19 && scheduler.lastDailyDate !== localDate && !hasActiveExamToday) {
     const sent = await sendAll(
       "🌙 تذكير يومي من Kadri_Class",
       "لا تنسَ زيارة Kadri_Class اليوم! اطّلع على ترتيبك وترتيب زملائك، وتابع تقدمك نحو التفوق. 🏆",
