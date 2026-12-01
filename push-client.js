@@ -16,31 +16,22 @@ async function saveToken(token, role, platform) {
   const user = auth.currentUser;
   if (!user || !token) throw new Error("سجّل الدخول أولاً ثم أعد المحاولة.");
 
-  // One canonical Firestore document per FCM endpoint/token, independent
-  // of account or role. Preserve multiple account associations on shared devices.
+  // One FCM token represents one active account role at a time.
+  // Replace old associations instead of retaining teacher access after a
+  // shared device is subsequently used by a pupil account (or vice versa).
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(token));
   const docId = [...new Uint8Array(digest)].map(x => x.toString(16).padStart(2, "0")).join("");
   const deviceRef = doc(db, "pushDevices", docId);
+  const registration = { uid: user.uid, role, platform };
 
   await runTransaction(db, async transaction => {
-    const snapshot = await transaction.get(deviceRef);
-    const data = snapshot.exists() ? snapshot.data() : {};
-    const registrations = Array.isArray(data.registrations)
-      ? [...data.registrations]
-      : (data.uid ? [{ uid: data.uid, role: data.role || "student", platform: data.platform || "unknown" }] : []);
-    const nextRegistration = { uid: user.uid, role, platform };
-    const key = item => item.uid + "|" + item.role;
-    const byIdentity = new Map(registrations
-      .filter(item => item && typeof item.uid === "string" && typeof item.role === "string")
-      .map(item => [key(item), item]));
-    byIdentity.set(key(nextRegistration), nextRegistration);
-    const merged = [...byIdentity.values()];
-
     transaction.set(deviceRef, {
       token,
-      registrations: merged,
-      uids: [...new Set(merged.map(item => item.uid))],
-      roles: [...new Set(merged.map(item => item.role))],
+      registrations: [registration],
+      uids: [user.uid],
+      roles: [role],
+      uid: user.uid,
+      role,
       platform,
       updatedAt: serverTimestamp()
     }, { merge: true });
