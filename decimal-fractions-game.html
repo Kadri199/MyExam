@@ -30,7 +30,6 @@ input{width:min(300px,95%);font-size:1.15rem;text-align:center;padding:13px;bord
 <div style="font-size:2.5rem">🏎️ 🛣️ 🔢</div>
 <h1>سباق الكسور العشرية</h1>
 <p class="sub">أجب إجابات صحيحة، واجمع المسافة! كل إجابة صحيحة تدفع سيارتك 100 متر إلى الأمام. هل تستطيع مواصلة السباق؟</p>
-<button class="secondary" id="testCelebration" type="button">جرّب الاحتفال والصوت 🎉</button>
 <div class="stats">
 <div class="stat">السؤال<strong id="count">1</strong></div>
 <div class="stat">النقاط<strong id="score">0</strong></div>
@@ -72,7 +71,6 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 const app=initializeApp(firebaseConfig),db=getFirestore(app),$=id=>document.getElementById(id);
-$("testCelebration").addEventListener("click",()=>{window.KadriGameEffects?.prepareAudio();window.KadriGameEffects?.celebrate({title:"تجربة الاحتفال!",subtitle:"هكذا سيبدو الاحتفال عند تسجيل رقم قياسي جديد. 🎉"});});
 let questionNumber=1,correct=0,score=0,distance=0,locked=false,finished=false,currentAnswer="",currentOptions=[];
 const types=["حوّل الكسر إلى عدد عشري","حوّل العدد العشري إلى كسر","اختر الكسر المكافئ","قارن بين عددين عشريين","رتّب الكسور العشرية تصاعدياً"];
 const rand=n=>Math.floor(Math.random()*n),pick=a=>a[rand(a.length)];
