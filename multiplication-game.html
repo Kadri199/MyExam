@@ -74,6 +74,7 @@ button:disabled{opacity:.5;cursor:not-allowed}
 <div id="topPlayers"><p class="sub">جارٍ تحميل الترتيب...</p></div>
 </section>
 </main>
+<script src="./game-celebration.js" defer></script>
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getFirestore, collection, addDoc, getDocs, query, orderBy, limit, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
@@ -137,15 +138,21 @@ $("answerForm").addEventListener("submit",e=>{
 $("leave").addEventListener("click",()=>endGame("leave"));
 $("saveForm").addEventListener("submit",async e=>{
   e.preventDefault();
+  window.KadriGameEffects?.prepareAudio();
   const playerName=$("playerName").value.trim().replace(/\s+/g," ");
   if(playerName.length<2){$("saveStatus").textContent="اكتب اسمك بشكل صحيح.";return;}
   $("saveBtn").disabled=true;
   $("saveStatus").textContent="جارٍ حفظ نتيجتك...";
   try{
+    const allScores=await getDocs(collection(db,"multiplicationScores"));
+    const key=playerName.normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").trim().replace(/\s+/g," ").toLowerCase();
+    const previousBest=allScores.docs.map(item=>item.data()).filter(item=>String(item.name||"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").trim().replace(/\s+/g," ").toLowerCase()===key).reduce((best,item)=>Math.max(best,Number(item.score||0)),0);
+    const isNewRecord=score>previousBest;
     await addDoc(collection(db,"multiplicationScores"),{
       name:playerName,score,correct,createdAt:serverTimestamp()
     });
     $("saveStatus").textContent="تم تسجيل نتيجتك بنجاح! بالتوفيق 🏆";
+    if(isNewRecord) window.KadriGameEffects?.celebrate({title:"رقم قياسي جديد!",subtitle:"ممتاز! لقد حطّمت أفضل نتيجة لك في تحدّي الضرب."});
     await loadTopPlayers();
   }catch(error){
     console.error(error);
