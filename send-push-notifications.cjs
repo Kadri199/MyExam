@@ -238,14 +238,18 @@ async function main() {
     }
   }
 
-  // Each recent announcement repeats hourly. Deleting its document stops future sends.
+  // Send each recent announcement push notification only once.
+  // pushLastSentAt is retained as the sent marker for existing announcements.
   const announcementsSnap = await db.collection("announcements").get();
   for (const announcementDoc of announcementsSnap.docs) {
     const item = announcementDoc.data();
     const createdAt = item.createdAt?.toMillis?.() ?? 0;
     const lastSentAt = item.pushLastSentAt?.toMillis?.() ?? 0;
     if (!createdAt || now - createdAt > 24 * 60 * 60 * 1000) continue;
-    if (lastSentAt && now - lastSentAt < 60 * 60 * 1000) continue;
+    if (lastSentAt) {
+      console.log("Announcement push already sent; skipping:", announcementDoc.id);
+      continue;
+    }
     const sent = await sendAll(
       "📢 " + (item.title || "إشعار هام من الأستاذ"),
       item.message || "",
