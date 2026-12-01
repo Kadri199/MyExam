@@ -108,6 +108,7 @@ footer{text-align:center;color:#64748b;padding:10px 16px 25px;font-size:.85rem}
     <div id="saveStatus" aria-live="polite"></div>
     <div class="actions">
       <button class="primary" id="saveBtn" type="submit">حفظ نتيجتي 🏆</button>
+      <button class="secondary hidden" id="cancelSaveBtn" type="button">إلغاء والعودة إلى اللعبة ↩️</button>
       <button class="secondary" id="newGameBtn" type="button">ابدأ من الصفر</button>
     </div>
   </form>
@@ -556,6 +557,7 @@ function showGameOver(){
   $("saveStatus").textContent="";
   $("saveBtn").disabled=false;
   $("newGameBtn").classList.toggle("hidden",state.awaitingScoreSave);
+  $("cancelSaveBtn").classList.toggle("hidden",!state.awaitingScoreSave);
 }
 function resetRun(){
  state.score=0;state.hearts=5;state.stage=1;state.unlocked=1;state.stageCorrect=0;state.checkpointScore=0;state.checkpointStage=1;state.questionNo=1;state.ended=false;state.pendingScore=0;state.thresholdVersion=2;
@@ -571,6 +573,14 @@ $("pauseBtn").addEventListener("click",()=>{
  showGameOver();
 });
 $("newGameBtn").addEventListener("click",resetRun);
+$("cancelSaveBtn").addEventListener("click",()=>{
+  if(!state.awaitingScoreSave)return;
+  state.awaitingScoreSave=false;
+  persist();
+  $("gameOverCard").classList.add("hidden");
+  $("gameCard").classList.remove("hidden");
+  if(!currentQuestion){renderQuestion();}else{updateUI();}
+});
 function normalizePlayerName(value){
  return String(value||"").normalize("NFKC").replace(/[\u064B-\u065F\u0670\u0640]/g,"").trim().replace(/\s+/g," ").toLowerCase();
 }
