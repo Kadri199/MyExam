@@ -132,14 +132,14 @@ const wazifa4 = {
     {q:"لإنشاء مستقيم موازٍ لمستقيم معطى ويمر بنقطة خارجه، الإجراء الأنسب هو:",options:["رسم مستقيم عمودي على المستقيم المعطى","استعمال الكوس مع المحافظة على اتجاه المستقيم المعطى أثناء الإنشاء","رسم دائرة بالمدور تمر بالنقطة"],correct:1}
   ],
   imageQuestions: [{
-    q:"التمرين 17: وضعية إدماجية — البيع والشراء. ذهب أحمد إلى السوق ومعه \\(1200\\) دج. اشترى \\(2.4\\) كغ من التفاح بسعر \\(185.50\\) دج للكيلوغرام، و\\(1.5\\) كغ من البرتقال بسعر \\(140.80\\) دج للكيلوغرام، و3 علب حليب بسعر \\(95.50\\) دج للعلبة. ثم قرر شراء كيسين من الخبز بسعر \\(75.25\\) دج للكيس الواحد. المطلوب: 1) احسب ثمن التفاح. 2) احسب ثمن البرتقال. 3) احسب ثمن الحليب. 4) احسب المبلغ الإجمالي للمشتريات الثلاث الأولى. 5) احسب ما تبقى معه قبل شراء الخبز. 6) احسب ثمن كيسي الخبز ثم المبلغ المتبقي بعد جميع المشتريات. 7) قارن المبلغ المتبقي بـ \\(100\\) دج، واحسب الفرق بينهما. 8) هل كان المبلغ الذي أحضره أحمد كافياً؟ علّل إجابتك بالحساب. نظّم الحل واكتب العمليات والنتائج مع الوحدات."
+    q:"<div dir=\"rtl\" style=\"direction:rtl;text-align:right\"><strong>التمرين 17: وضعية إدماجية — البيع والشراء</strong><br>ذهب أحمد إلى السوق ومعه \\(1200\\) دج. اشترى \\(2.4\\) كغ من التفاح بسعر \\(185.50\\) دج للكيلوغرام، و\\(1.5\\) كغ من البرتقال بسعر \\(140.80\\) دج للكيلوغرام، و3 علب حليب بسعر \\(95.50\\) دج للعلبة. ثم قرر شراء كيسين من الخبز بسعر \\(75.25\\) دج للكيس الواحد.<br><br><strong>أجب عن الأسئلة الآتية:</strong><br>1. احسب ثمن التفاح.<br><br>2. احسب ثمن البرتقال.<br><br>3. احسب ثمن الحليب.<br><br>4. احسب المبلغ الإجمالي للمشتريات الثلاث الأولى.<br><br>5. احسب ما تبقى معه قبل شراء الخبز.<br><br>6. احسب ثمن كيسي الخبز، ثم المبلغ المتبقي بعد جميع المشتريات.<br><br>7. قارن المبلغ المتبقي بـ \\(100\\) دج، واحسب الفرق بينهما.<br><br>8. هل كان المبلغ الذي أحضره أحمد كافياً؟ علّل إجابتك بالحساب.<br><br>نظّم الحل واكتب العمليات والنتائج مع الوحدات.</div>"
   }]
 };
 const existingWazifa4 = tests.find(t => t.id === "wazifa4");
 if (!existingWazifa4) {
-  await setDoc(doc(db, "examTests", "wazifa4"), { ...wazifa4, contentRevision: 2 });
-  tests.push({ id: "wazifa4", ...wazifa4, contentRevision: 2 });
-} else if (Number(existingWazifa4.contentRevision || 0) < 2) {
+  await setDoc(doc(db, "examTests", "wazifa4"), { ...wazifa4, contentRevision: 3 });
+  tests.push({ id: "wazifa4", ...wazifa4, contentRevision: 3 });
+} else if (Number(existingWazifa4.contentRevision || 0) < 3) {
   // Balance correct answers across A/B/C while preserving each question and its distractors.
   const balancedWazifa4 = {
     ...existingWazifa4,
@@ -148,7 +148,11 @@ if (!existingWazifa4) {
       options: wazifa4.mcq[index]?.options || item.options,
       correct: wazifa4.mcq[index]?.correct ?? item.correct
     })),
-    contentRevision: 2
+    imageQuestions: (existingWazifa4.imageQuestions || wazifa4.imageQuestions).map((item, index) => ({
+      ...item,
+      q: wazifa4.imageQuestions[index]?.q || item.q
+    })),
+    contentRevision: 3
   };
   await setDoc(doc(db, "examTests", "wazifa4"), balancedWazifa4);
   Object.assign(existingWazifa4, balancedWazifa4);
