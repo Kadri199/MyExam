@@ -203,7 +203,23 @@ function getRankingScore(student) {
 }
 
 function sortByFinalScore(a, b) {
-  return getRankingScore(b) - getRankingScore(a);
+  // Tie-break order: final mark /20, then MCQ mark /16, then earliest submission.
+  const finalDifference = getRankingScore(b) - getRankingScore(a);
+  if (finalDifference !== 0) return finalDifference;
+
+  const mcqDifference = Number(b.score || 0) - Number(a.score || 0);
+  if (mcqDifference !== 0) return mcqDifference;
+
+  const submittedAt = student => {
+    const value = student.createdAt;
+    if (value?.toMillis) return value.toMillis();
+    if (value?.toDate) return value.toDate().getTime();
+    if (value instanceof Date) return value.getTime();
+    if (typeof value === "number") return value;
+    if (typeof value?.seconds === "number") return value.seconds * 1000;
+    return 0;
+  };
+  return submittedAt(a) - submittedAt(b);
 }
 
 // Render public ranking.
