@@ -24,6 +24,7 @@ let submissions = [];
 let studentProfiles = [];
 let selectedClass = "Class 9";
 let selectedTestId="wazifa2";
+let availableTests = [{ id: "wazifa2", title: "الوظيفة 2" }];
 
 const classes = ["Class 9", "Class 10", "Class 11", "Class 12"];
 
@@ -235,7 +236,19 @@ async function loadActiveTest() {
   try {
     const metaSnap = await getDoc(doc(db, "settings", "exams"));
     const meta = metaSnap.exists() ? metaSnap.data() : {};
+    const listedTests = Array.isArray(meta.tests) ? meta.tests : [];
+    availableTests = listedTests
+      .filter(item => item?.id)
+      .map(item => ({ id: item.id, title: item.title || item.name || item.id }));
+    if (!availableTests.some(item => item.id === "wazifa2")) {
+      availableTests.unshift({ id: "wazifa2", title: "الوظيفة 2" });
+    }
+    if (meta.activeTestId && !availableTests.some(item => item.id === meta.activeTestId)) {
+      availableTests.push({ id: meta.activeTestId, title: "الوظيفة الحالية" });
+    }
+
     selectedTestId = meta.activeTestId || "wazifa2";
+    renderTestFilters();
 
     // Results may have finished loading before the active test setting.
     if (submissions.length) renderClassRanking();
@@ -470,6 +483,7 @@ function createClassFilters() {
   const table = $("resultsBody").closest("table");
 
   table.insertAdjacentHTML("beforebegin", `
+    <div id="testFilters" style="display:flex;flex-wrap:wrap;gap:8px;margin:15px 0 8px;"></div>
     <div id="classFilters"
       style="display:flex;flex-wrap:wrap;gap:8px;margin:15px 0;">
       ${classes.map(c => `
@@ -497,6 +511,25 @@ function createClassFilters() {
   });
 
   $("printClassBtn").onclick = printClass;
+  renderTestFilters();
+}
+
+function renderTestFilters() {
+  const container = $("testFilters");
+  if (!container) return;
+  container.innerHTML = availableTests.map(test => `
+    <button type="button" data-test-filter="${esc(test.id)}"
+      style="padding:10px 16px;border-radius:8px;cursor:pointer;border:2px solid ${selectedTestId === test.id ? "#173b67" : "#cbd5e1"};background:${selectedTestId === test.id ? "#173b67" : "#fff"};color:${selectedTestId === test.id ? "#fff" : "#173b67"};font-weight:700;">
+      ${esc(test.title)}
+    </button>
+  `).join("");
+  container.querySelectorAll("[data-test-filter]").forEach(button => {
+    button.onclick = () => {
+      selectedTestId = button.dataset.testFilter;
+      renderTestFilters();
+      renderClassRanking();
+    };
+  });
 }
 
 async function loadResults() {
@@ -515,7 +548,16 @@ async function loadResults() {
       )
     );
 
-    submissions = snap.docs.map(d => ({id:d.id,...d.data(),testId:d.data().testId||"wazifa2",testName:d.data().testName||"وظيفة 2"}));
+    submissions = snap.docs.map(d => {
+      const data = d.data();
+      return {
+        id: d.id,
+        ...data,
+        // Legacy records without testId belong to Wazifa 2 only.
+        testId: data.testId || "wazifa2",
+        testName: data.testName || "وظيفة 2"
+      };
+    });
 
     // Do not recreate public ranking documents while merely loading results.
     // Rankings are created at student submission and updated only when the
