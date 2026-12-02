@@ -411,41 +411,60 @@ async function openStudentProfile() {
     studentClass = profile.studentClass || studentClass;
 
     const metaSnap = await getDoc(doc(db, "settings", "exams"));
-    const publishedTestId = metaSnap.exists() ? (metaSnap.data().activeTestId || "") : "";
-    let publishedTest = null;
-    if (publishedTestId) {
-      const publishedSnap = await getDoc(doc(db, "examTests", publishedTestId));
-      if (publishedSnap.exists()) publishedTest = { id: publishedTestId, ...publishedSnap.data() };
-    }
-
+    const examsMeta = metaSnap.exists() ? metaSnap.data() : {};
+    const publishedTestId = examsMeta.activeTestId || "";
     const ownResult = publishedTestId
       ? await getDoc(doc(db, "publicRankings", user.uid + "__" + publishedTestId))
       : await getDoc(doc(db, "publicRankings", user.uid));
     let completed = ownResult.exists() ? 1 : 0;
     let bestMark = "—";
     let resultHtml = '<p class="muted">لم تنجز أي وظيفة بعد.</p>';
-    let publishedHtml = "";
-    if (publishedTest) {
-      const startAt = Number(publishedTest.startAt);
-      const endAt = Number(publishedTest.endAt);
-      const now = Date.now();
-      const scheduleText = Number.isFinite(startAt) && Number.isFinite(endAt)
-        ? (now < startAt ? "تبدأ في " + new Date(startAt).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" })
-          : now > endAt ? "انتهى وقت إنجازها" : "متاحة للإنجاز الآن")
-        : "لم يحدد الأستاذ موعدها بعد";
-      const alreadyDone = ownResult.exists();
-      publishedHtml = `
-        <div class="profile-result" style="margin:16px 0;border:2px solid #2563eb;">
-          <h3>📝 الوظيفة المنشورة</h3>
-          <p><strong>${esc(publishedTest.title || "وظيفة")}</strong></p>
-          <p>${esc(scheduleText)}</p>
-          ${alreadyDone
-            ? '<p><strong>✓ أنجزت هذه الوظيفة بالفعل.</strong></p>'
-            : '<button id="profileStartExamBtn" class="primary start-button" type="button" style="width:100%;margin-top:10px;">ابدأ الوظيفة ←</button>'}
-        </div>`;
-    } else {
-      publishedHtml = '<p class="muted">لا توجد وظيفة منشورة حالياً. ستظهر هنا عندما ينشر الأستاذ وظيفة جديدة.</p>';
+
+    // The teacher's exam editor maintains this list for every created/published test.
+    const testEntries = Array.isArray(examsMeta.tests) ? [...examsMeta.tests] : [];
+    if (publishedTestId && !testEntries.some(item => item.id === publishedTestId)) {
+      testEntries.unshift({ id: publishedTestId, title: "الوظيفة المنشورة" });
     }
+    const testCards = [];
+    for (const entry of testEntries) {
+      if (!entry?.id) continue;
+      const testSnap = await getDoc(doc(db, "examTests", entry.id));
+      if (!testSnap.exists()) continue;
+      const test = { id: entry.id, ...testSnap.data() };
+      const submission = await getDoc(doc(db, "publicRankings", user.uid + "__" + test.id));
+      const legacySubmission = test.id === "wazifa2"
+        ? await getDoc(doc(db, "publicRankings", user.uid))
+        : { exists: () => false };
+      const alreadyDone = submission.exists() || legacySubmission.exists();
+      const startAt = Number(test.startAt);
+      const endAt = Number(test.endAt);
+      const hasSchedule = Number.isFinite(startAt) && Number.isFinite(endAt) && endAt > startAt;
+      const now = Date.now();
+      const notStarted = hasSchedule && now < startAt;
+      const expired = hasSchedule && now > endAt;
+      const openNow = hasSchedule && !notStarted && !expired;
+      const status = alreadyDone ? "✓ أرسلت إجابتك — لا يمكن إعادة المحاولة"
+        : notStarted ? "تبدأ في " + new Date(startAt).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" })
+        : expired ? "انتهى وقت إنجازها"
+        : openNow ? "متاحة الآن"
+        : "لم يحدد الأستاذ موعدها بعد";
+      const disabled = alreadyDone || !openNow;
+      testCards.push(`
+        <button type="button" data-start-test="${esc(test.id)}" ${disabled ? "disabled" : ""}
+          style="display:block;width:100%;text-align:right;margin:9px 0;padding:13px 15px;border:2px solid ${disabled ? "#d1d5db" : "#2563eb"};border-radius:12px;background:${disabled ? "#f1f5f9" : "#eff6ff"};color:${disabled ? "#9ca3af" : "#1e3a8a"};font:inherit;cursor:${disabled ? "not-allowed" : "pointer"};opacity:${disabled ? ".78" : "1"};">
+          <strong>${esc(test.title || entry.title || "وظيفة")}</strong>
+          <span style="display:block;font-size:.88rem;margin-top:4px;">${esc(status)}</span>
+        </button>`);
+    }
+    const publishedHtml = testCards.length
+      ? `<div class="profile-result" style="margin:16px 0;border:2px solid #2563eb;">
+          <button id="profileStartExamBtn" class="primary start-button" type="button" style="width:100%;">ابدأ الوظيفة ←</button>
+          <div id="profileTestChoices" hidden style="margin-top:12px;">
+            <p class="muted small">اختر وظيفة واحدة. لا يمكن إنجاز الوظيفة نفسها أكثر من مرة.</p>
+            ${testCards.join("")}
+          </div>
+        </div>`
+      : '<p class="muted">لا توجد وظائف منشورة حالياً.</p>';
 
     const classSnap = await getDocs(query(
       collection(db, "publicRankings"),
@@ -668,21 +687,28 @@ watchHomeAnnouncements();
       }
     };
 
-    if ($("profileStartExamBtn")) $("profileStartExamBtn").onclick = async () => {
-      const button = $("profileStartExamBtn");
-      const message = $("profileExamNotice");
-      button.disabled = true;
-      message.classList.add("hidden");
-      try {
-        await beginStudentExam();
-      } catch (error) {
-        console.error("Profile exam start error:", error);
-        message.textContent = error.message || "تعذر بدء الاختبار. حاول مجدداً.";
-        message.classList.remove("hidden");
-      } finally {
-        button.disabled = false;
+    if ($("profileStartExamBtn")) $("profileStartExamBtn").onclick = () => {
+      const choices = $("profileTestChoices");
+      if (choices) {
+        choices.hidden = !choices.hidden;
+        $("profileStartExamBtn").textContent = choices.hidden ? "ابدأ الوظيفة ←" : "اختر الوظيفة المناسبة ↑";
       }
     };
+    document.querySelectorAll("[data-start-test]").forEach(button => {
+      button.onclick = async () => {
+        const message = $("profileExamNotice");
+        button.disabled = true;
+        message.classList.add("hidden");
+        try {
+          await beginStudentExam(button.dataset.startTest);
+        } catch (error) {
+          console.error("Profile exam start error:", error);
+          message.textContent = error.message || "تعذر بدء الاختبار. حاول مجدداً.";
+          message.classList.remove("hidden");
+          button.disabled = false;
+        }
+      };
+    });
   } catch (error) {
     console.error("Student profile error:", error);
     $("studentProfileContent").innerHTML = '<p>تعذر تحميل ملفك الشخصي. حاول مجدداً.</p>';
@@ -713,15 +739,15 @@ function setAuthMode(mode) {
 
 $("registerModeBtn").onclick = () => setAuthMode(authMode === "login" ? "register" : "login");
 
-async function beginStudentExam() {
+async function beginStudentExam(testId) {
   const user = auth.currentUser;
   if (!user || user.email?.toLowerCase() === "afterdark706@gmail.com") {
     throw new Error("يرجى الدخول بحساب التلميذ، وليس حساب الأستاذ.");
   }
 
   const uid = user.uid;
-  const meta=await getDoc(doc(db,"settings","exams"));
-  activeTestId=meta.exists()?(meta.data().activeTestId||"wazifa2"):"wazifa2";
+  if (!testId) throw new Error("يرجى اختيار الوظيفة أولاً.");
+  activeTestId = testId;
   const scheduleSnap=await getDoc(doc(db,"examTests",activeTestId));
   const schedule=scheduleSnap.exists()?scheduleSnap.data():null;
   activeTestName=schedule?.title||"وظيفة 2";
