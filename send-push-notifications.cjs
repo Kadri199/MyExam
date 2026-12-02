@@ -228,6 +228,32 @@ async function main() {
     );
   }
 
+  // One-time Wazifa 4 announcement for registered pupil devices only.
+  if (process.env.SEND_WAZIFA4_RELEASE_PUSH === "true") {
+    if (scheduler.wazifa4ReleasePushSent === "v1") {
+      console.log("Wazifa 4 release notification already sent; skipping.");
+    } else {
+      const pupilDevices = devices.filter(device => {
+        const registrations = Array.isArray(device.registrations)
+          ? device.registrations
+          : (device.uid ? [{ uid: device.uid, role: device.role || "student" }] : []);
+        return registrations.some(item => item.role === "student");
+      });
+      const sent = await sendAll(
+        "📘 وظيفة 4 متاحة الآن",
+        "تم نشر الوظيفة 4 في الرياضيات. ادخل إلى ملفك الشخصي في Kadri_Class، وستجد الوظيفة جاهزة للإنجاز. بالتوفيق! ✏️",
+        "wazifa4-release-v1",
+        pupilDevices
+      );
+      if (sent > 0) {
+        await schedulerRef.set({ wazifa4ReleasePushSent: "v1" }, { merge: true });
+        console.log("Wazifa 4 announcement sent to " + sent + " pupil device(s).");
+      } else {
+        console.log("No registered pupil devices received the Wazifa 4 notification; one-time flag remains unset.");
+      }
+    }
+  }
+
   // One-time Geometry Adventure release announcement for all registered devices.
   if (process.env.SEND_GAME_RELEASE_PUSH === "true") {
     if (scheduler.geometryAdventureReleasePushSent === "v1") {
