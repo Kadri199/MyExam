@@ -436,19 +436,11 @@ async function openStudentProfile() {
         ? await getDoc(doc(db, "publicRankings", user.uid))
         : { exists: () => false };
       const alreadyDone = submission.exists() || legacySubmission.exists();
-      const startAt = Number(test.startAt);
-      const endAt = Number(test.endAt);
-      const hasSchedule = Number.isFinite(startAt) && Number.isFinite(endAt) && endAt > startAt;
-      const now = Date.now();
-      const notStarted = hasSchedule && now < startAt;
-      const expired = hasSchedule && now > endAt;
-      const openNow = hasSchedule && !notStarted && !expired;
-      const status = alreadyDone ? "✓ أرسلت إجابتك — لا يمكن إعادة المحاولة"
-        : notStarted ? "تبدأ في " + new Date(startAt).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" })
-        : expired ? "انتهى وقت إنجازها"
-        : openNow ? "متاحة الآن"
-        : "لم يحدد الأستاذ موعدها بعد";
-      const disabled = alreadyDone || !openNow;
+      // Temporary schedule bypass: every listed Wazifa stays open until submitted.
+      const status = alreadyDone
+        ? "✓ أرسلت إجابتك — لا يمكن إعادة المحاولة"
+        : "متاحة الآن — دون موعد انتهاء";
+      const disabled = alreadyDone;
       testCards.push(`
         <button type="button" data-start-test="${esc(test.id)}" ${disabled ? "disabled" : ""}
           style="display:block;width:100%;text-align:right;margin:9px 0;padding:13px 15px;border:2px solid ${disabled ? "#d1d5db" : "#2563eb"};border-radius:12px;background:${disabled ? "#f1f5f9" : "#eff6ff"};color:${disabled ? "#9ca3af" : "#1e3a8a"};font:inherit;cursor:${disabled ? "not-allowed" : "pointer"};opacity:${disabled ? ".78" : "1"};">
@@ -750,20 +742,9 @@ async function beginStudentExam(testId) {
   activeTestId = testId;
   const scheduleSnap=await getDoc(doc(db,"examTests",activeTestId));
   const schedule=scheduleSnap.exists()?scheduleSnap.data():null;
-  activeTestName=schedule?.title||"وظيفة 2";
-  const startText = new Date(Number(schedule.startAt)).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" });
-  const endText = new Date(Number(schedule.endAt)).toLocaleString("ar-DZ", { dateStyle: "medium", timeStyle: "short" });
-  $("examDuration").textContent = "مدة الاختبار: من " + startText + " إلى " + endText;
-  if (!schedule || !Number.isFinite(Number(schedule.startAt)) || !Number.isFinite(Number(schedule.endAt))) {
-    throw new Error("لم يتم تحديد موعد الاختبار بعد. يرجى التواصل مع الأستاذ.");
-  }
-  const now = Date.now();
-  if (now < Number(schedule.startAt)) {
-    throw new Error("لم يحن موعد بداية الاختبار بعد.");
-  }
-  if (now > Number(schedule.endAt)) {
-    throw new Error("انتهى وقت بدء الاختبار. لا يمكن فتح محاولة جديدة.");
-  }
+  if (!schedule) throw new Error("تعذر العثور على هذه الوظيفة.");
+  activeTestName=schedule.title||"وظيفة";
+  $("examDuration").textContent = "لا يوجد حد زمني — يمكنك إنجاز الوظيفة في أي وقت.";
 
   const previousRanking=await getDoc(doc(db,"publicRankings",uid+"__"+activeTestId));
   const legacy=activeTestId==="wazifa2"?await getDoc(doc(db,"publicRankings",uid)):{exists:()=>false};
