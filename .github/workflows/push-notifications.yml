@@ -20,6 +20,11 @@ on:
         required: false
         type: boolean
         default: false
+      send_wazifa4_release:
+        description: "Send a one-time Wazifa 4 announcement to all pupil devices"
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -44,4 +49,5 @@ jobs:
           SEND_TEST_PUSH: ${{ inputs.send_test }}
           SEND_TEACHER_TEST: ${{ inputs.send_teacher_test }}
           SEND_GAME_RELEASE_PUSH: ${{ inputs.send_game_release }}
+          SEND_WAZIFA4_RELEASE_PUSH: ${{ inputs.send_wazifa4_release }}
         run: node send-push-notifications.cjs
