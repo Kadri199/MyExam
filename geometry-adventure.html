@@ -435,15 +435,16 @@ function pickQuestion(){
   }
   if(Array.isArray(history.global))seenTexts.push(...history.global.filter(x=>typeof x==="string"));
  }
- const available=pool.map((item,i)=>i).filter(i=>!seenTexts.includes(pool[i].q));
+ let available=pool.map((item,i)=>i).filter(i=>!seenTexts.includes(pool[i].q));
  if(!available.length){
-  state.ended=true;
-  state.pendingScore=state.score;
-  state.best=Math.max(state.best,state.score);
-  state.questionPoolExhausted=true;
+  // Recycle this world's questions after the full pool has been used.
+  // Keep only the last question in history so it cannot repeat immediately.
+  const previousQuestion=seenTexts.length?seenTexts[seenTexts.length-1]:null;
+  seenTexts=previousQuestion?[previousQuestion]:[];
+  state.seenQuestions=seenTexts.slice();
+  available=pool.map((item,i)=>i).filter(i=>!seenTexts.includes(pool[i].q));
+  state.questionPoolExhausted=false;
   persist();
-  timer=window.setTimeout(showGameOver,300);
-  return null;
  }
  const chosenIndex=available[Math.floor(Math.random()*available.length)];
  const item=pool[chosenIndex];
