@@ -108,54 +108,40 @@ async function main() {
   const schedulerSnap = await schedulerRef.get();
   const scheduler = schedulerSnap.exists ? schedulerSnap.data() : {};
 
-  // Migrate legacy per-account token records into one canonical record per FCM token.
-  // Keep all account/role associations so a shared phone can still receive the
-  // correct teacher and pupil notifications without sending twice to one token.
-  const legacyDevicesSnap = await db.collection("pushDevices").get();
+  // Read push devices once per run. Merge duplicate token records in memory
+  // instead of running a migration that rewrites/deletes the whole collection
+  // on every scheduled execution.
+  const devicesSnap = await db.collection("pushDevices").get();
   const tokenGroups = new Map();
-  for (const deviceDoc of legacyDevicesSnap.docs) {
+  for (const deviceDoc of devicesSnap.docs) {
     const data = deviceDoc.data();
     const token = typeof data.token === "string" ? data.token.trim() : "";
-    if (token.length <= 20) {
-      await deviceDoc.ref.delete();
-      continue;
-    }
+    if (token.length <= 20) continue;
     const registrations = Array.isArray(data.registrations)
       ? data.registrations
       : (data.uid ? [{ uid: data.uid, role: data.role || "student", platform: data.platform || "unknown" }] : []);
-    const group = tokenGroups.get(token) || { docs: [], registrations: [] };
-    group.docs.push(deviceDoc);
+    const group = tokenGroups.get(token) || { refs: [], registrations: [] };
+    group.refs.push(deviceDoc.ref);
     group.registrations.push(...registrations);
     tokenGroups.set(token, group);
   }
 
-  for (const [token, group] of tokenGroups) {
-    const uniqueRegistrations = [...new Map(
+  const devices = [...tokenGroups.entries()].map(([token, group]) => {
+    const registrations = [...new Map(
       group.registrations
         .filter(item => item && typeof item.uid === "string" && item.uid && typeof item.role === "string")
         .map(item => [item.uid + "|" + item.role, {
           uid: item.uid, role: item.role, platform: item.platform || "unknown"
         }])
     ).values()];
-    const tokenHash = require("crypto").createHash("sha256").update(token).digest("hex");
-    const canonicalRef = db.collection("pushDevices").doc(tokenHash);
-    await canonicalRef.set({
-      token,
-      registrations: uniqueRegistrations,
-      uids: [...new Set(uniqueRegistrations.map(item => item.uid))],
-      roles: [...new Set(uniqueRegistrations.map(item => item.role))],
-      platform: uniqueRegistrations[0]?.platform || "unknown",
-      updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    }, { merge: true });
-    for (const oldDoc of group.docs) {
-      if (oldDoc.id !== tokenHash) await oldDoc.ref.delete();
-    }
-  }
+    return { token, ref: group.refs[0], refs: group.refs, registrations };
+  });
+  const teacherDevices = devices.filter(device => {
+    const registrations = device.registrations;
+    return registrations.some(item => item.role === "teacher") &&
+      !registrations.some(item => item.role === "student");
+  });
 
-  const devicesSnap = await db.collection("pushDevices").get();
-  const devices = devicesSnap.docs
-    .map(d => ({ ref: d.ref, ...d.data() }))
-    .filter(d => typeof d.token === "string" && d.token.length > 20);
   // Teacher-only notifications must never go to a token that is also
   // registered for a pupil account on a shared device.
   const teacherDevices = devices.filter(device => {
@@ -193,7 +179,7 @@ async function main() {
           if ([
             "messaging/registration-token-not-registered",
             "messaging/invalid-registration-token"
-          ].includes(code)) invalidRefs.push(batch[index].ref);
+          ].includes(code)) invalidRefs.push(...(batch[index].refs || [batch[index].ref]));
         }
       });
     }
