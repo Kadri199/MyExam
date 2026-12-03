@@ -24,11 +24,6 @@ on:
         required: false
         type: boolean
         default: false
-      send_game_release:
-        description: "Send the one-time Geometry Adventure release notification to all registered devices"
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -52,7 +47,6 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
           SEND_TEST_PUSH: ${{ inputs.send_test }}
           SEND_TEACHER_TEST: ${{ inputs.send_teacher_test }}
-          SEND_GAME_RELEASE_PUSH: ${{ inputs.send_game_release }}
           EVENT_TYPE: ${{ inputs.event_type }}
           EVENT_DATA: ${{ inputs.event_data }}
         run: node send-push-notifications.cjs
