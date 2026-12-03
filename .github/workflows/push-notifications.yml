@@ -4,6 +4,16 @@ on:
   # Automatic schedule paused. Run manually from GitHub Actions when needed.
   workflow_dispatch:
     inputs:
+      event_type:
+        description: "Trusted event that determines the exact notification audience"
+        required: false
+        type: string
+        default: ""
+      event_data:
+        description: "JSON event metadata supplied by the secure bridge"
+        required: false
+        type: string
+        default: "{}"
       send_test:
         description: "Send a one-time test notification to all registered devices"
         required: false
@@ -16,11 +26,6 @@ on:
         default: false
       send_game_release:
         description: "Send the one-time Geometry Adventure release notification to all registered devices"
-        required: false
-        type: boolean
-        default: false
-      send_wazifa4_release:
-        description: "Send a one-time Wazifa 4 announcement to all pupil devices"
         required: false
         type: boolean
         default: false
@@ -48,5 +53,6 @@ jobs:
           SEND_TEST_PUSH: ${{ inputs.send_test }}
           SEND_TEACHER_TEST: ${{ inputs.send_teacher_test }}
           SEND_GAME_RELEASE_PUSH: ${{ inputs.send_game_release }}
-          SEND_WAZIFA4_RELEASE_PUSH: ${{ inputs.send_wazifa4_release }}
+          EVENT_TYPE: ${{ inputs.event_type }}
+          EVENT_DATA: ${{ inputs.event_data }}
         run: node send-push-notifications.cjs
