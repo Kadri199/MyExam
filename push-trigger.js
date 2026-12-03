@@ -1,7 +1,7 @@
 import { getAuth } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 // Replace this URL after deploying notification-trigger-worker.js to Cloudflare.
-const NOTIFICATION_TRIGGER_URL = "https://SET-WORKER-NAME.SET-SUBDOMAIN.workers.dev";
+const NOTIFICATION_TRIGGER_URL = "https://myexam-push-trigger.la3raba-9adri.workers.dev";
 
 export async function triggerKadriNotification(eventType, data = {}) {
   const user = getAuth().currentUser;
