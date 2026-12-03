@@ -202,6 +202,93 @@ async function main() {
     return success;
   }
 
+  // Event-triggered notification mode. This path sends only the five
+  // notification types explicitly approved for MyExam.
+  const eventType = process.env.EVENT_TYPE || "";
+  if (eventType) {
+    let eventData = {};
+    try { eventData = JSON.parse(process.env.EVENT_DATA || "{}"); }
+    catch { throw new Error("EVENT_DATA must be valid JSON."); }
+
+    const pupilDevices = (await getDevices()).filter(device =>
+      device.registrations.some(item => item.role === "student")
+    );
+    const teacherOnlyDevices = await getTeacherDevices();
+    const uid = typeof eventData.uid === "string" ? eventData.uid : "";
+
+    if (eventType === "pupil_profile_created") {
+      if (!uid) throw new Error("Missing pupil UID for profile-created event.");
+      const profileSnap = await db.collection("studentProfiles").doc(uid).get();
+      if (!profileSnap.exists) throw new Error("New pupil profile was not found.");
+      const profile = profileSnap.data();
+      await sendAll(
+        "👤 تسجيل تلميذ جديد",
+        (profile.name || "تلميذ جديد") +
+          (profile.studentClass ? " — " + profile.studentClass : "") +
+          " أنشأ حساباً جديداً على Kadri_Class.",
+        "profile-created-" + uid,
+        teacherOnlyDevices
+      );
+    } else if (eventType === "pupil_submission_created") {
+      if (!uid || typeof eventData.testId !== "string") {
+        throw new Error("Missing pupil UID or Wazifa ID for submission event.");
+      }
+      const submissionId = uid + "__" + eventData.testId;
+      const submissionSnap = await db.collection("submissions").doc(submissionId).get();
+      if (!submissionSnap.exists) throw new Error("Pupil submission was not found.");
+      const submission = submissionSnap.data();
+      await sendAll(
+        "📝 إجابة جديدة من تلميذ",
+        (submission.name || "تلميذ") +
+          (submission.studentClass ? " — " + submission.studentClass : "") +
+          " أرسل " + (submission.testName || "إجابة الوظيفة") + ".",
+        "submission-created-" + submissionId,
+        teacherOnlyDevices
+      );
+    } else if (eventType === "wazifa_published") {
+      if (typeof eventData.testId !== "string") throw new Error("Missing published Wazifa ID.");
+      const testSnap = await db.collection("examTests").doc(eventData.testId).get();
+      if (!testSnap.exists) throw new Error("Published Wazifa was not found.");
+      const test = testSnap.data();
+      await sendAll(
+        "📘 وظيفة جديدة متاحة",
+        (test.title || "تم نشر وظيفة جديدة") + " — ادخل إلى Kadri_Class وابدأ الحل. بالتوفيق! ✏️",
+        "wazifa-published-" + eventData.testId,
+        pupilDevices
+      );
+    } else if (eventType === "teacher_announcement") {
+      if (typeof eventData.announcementId !== "string") throw new Error("Missing announcement ID.");
+      const announcementSnap = await db.collection("announcements").doc(eventData.announcementId).get();
+      if (!announcementSnap.exists) throw new Error("Published announcement was not found.");
+      const announcement = announcementSnap.data();
+      await sendAll(
+        "📢 " + (announcement.title || "إعلان من الأستاذ"),
+        announcement.message || "",
+        "teacher-announcement-" + eventData.announcementId,
+        pupilDevices
+      );
+    } else if (eventType === "manual_pupil_reminder") {
+      await sendAll(
+        "🏆 هيا يا أبطال Kadri_Class!",
+        "افتح التطبيق وتابع ترتيبك، نافس زملاءك، واعمل على تحسين نتيجتك. التفوق ينتظرك! 💪",
+        "manual-pupil-reminder-" + now,
+        pupilDevices
+      );
+    } else {
+      throw new Error("Unsupported EVENT_TYPE: " + eventType);
+    }
+
+    console.log("Event-triggered notification completed:", eventType);
+    return;
+  }
+
+  // Keep the old manual test switches available as a diagnostic fallback.
+  // No event type means no routine/daily notifications are sent anymore.
+  if (process.env.SEND_TEST_PUSH !== "true" && process.env.SEND_TEACHER_TEST !== "true") {
+    console.log("No event supplied; routine notifications are disabled.");
+    return;
+  }
+
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23"
