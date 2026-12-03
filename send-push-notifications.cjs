@@ -114,11 +114,14 @@ async function main() {
 
   // Load device tokens only when a notification is actually due.
   // Scheduled checks that have nothing to send consume no pushDevices reads.
-  let devices = null;
+  const devicesByRole = new Map();
   let teacherDevices = null;
-  async function getDevices() {
-    if (devices) return devices;
-    const devicesSnap = await db.collection("pushDevices").get();
+  async function getDevices(role = null) {
+    const cacheKey = role || "all";
+    if (devicesByRole.has(cacheKey)) return devicesByRole.get(cacheKey);
+    let devicesQuery = db.collection("pushDevices");
+    if (role) devicesQuery = devicesQuery.where("role", "==", role);
+    const devicesSnap = await devicesQuery.get();
     const tokenGroups = new Map();
     for (const deviceDoc of devicesSnap.docs) {
       const data = deviceDoc.data();
@@ -132,7 +135,7 @@ async function main() {
       group.registrations.push(...registrations);
       tokenGroups.set(token, group);
     }
-    devices = [...tokenGroups.entries()].map(([token, group]) => {
+    const devices = [...tokenGroups.entries()].map(([token, group]) => {
       const registrations = [...new Map(
         group.registrations
           .filter(item => item && typeof item.uid === "string" && item.uid && typeof item.role === "string")
@@ -142,11 +145,12 @@ async function main() {
       ).values()];
       return { token, ref: group.refs[0], refs: group.refs, registrations };
     });
+    devicesByRole.set(cacheKey, devices);
     return devices;
   }
   async function getTeacherDevices() {
     if (teacherDevices) return teacherDevices;
-    teacherDevices = (await getDevices()).filter(device =>
+    teacherDevices = (await getDevices("teacher")).filter(device =>
       device.registrations.some(item => item.role === "teacher") &&
       !device.registrations.some(item => item.role === "student")
     );
@@ -214,9 +218,7 @@ async function main() {
     try { eventData = JSON.parse(process.env.EVENT_DATA || "{}"); }
     catch { throw new Error("EVENT_DATA must be valid JSON."); }
 
-    const pupilDevices = (await getDevices()).filter(device =>
-      device.registrations.some(item => item.role === "student")
-    );
+    const pupilDevices = await getDevices("student");
     const teacherOnlyDevices = await getTeacherDevices();
     const uid = typeof eventData.uid === "string" ? eventData.uid : "";
 
