@@ -7,6 +7,9 @@ async function main() {
   admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
   const db = admin.firestore();
   const messaging = admin.messaging();
+  // Account deletion requests are processed only during a manual maintenance run,
+  // never during one of the five event-triggered notification runs.
+  if (!process.env.EVENT_TYPE) {
   // Process teacher-approved pupil account deletions using the existing
   // GitHub Actions service account. This avoids paid Cloud Functions entirely.
   const deletionRequests = await db.collection("accountDeletionRequests")
@@ -103,10 +106,11 @@ async function main() {
     }
   }
 
+  }
+
   const now = Date.now();
   const schedulerRef = db.doc("settings/pushScheduler");
-  const schedulerSnap = await schedulerRef.get();
-  const scheduler = schedulerSnap.exists ? schedulerSnap.data() : {};
+  const scheduler = {}; // Legacy scheduled notifications are disabled.
 
   // Load device tokens only when a notification is actually due.
   // Scheduled checks that have nothing to send consume no pushDevices reads.
