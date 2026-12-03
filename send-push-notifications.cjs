@@ -368,7 +368,7 @@ async function main() {
       teacherProfilePushStartedAt: admin.firestore.Timestamp.fromMillis(now)
     }, { merge: true });
     console.log("Teacher new-profile alerts initialized; existing profiles will not be replayed.");
-  } else if (teacherDevices.length) {
+  } else if ((await getTeacherDevices()).length) {
     const profilesSnap = await db.collection("studentProfiles")
       .where("createdAt", ">=", admin.firestore.Timestamp.fromMillis(profilePushStart)).get();
     const newProfiles = profilesSnap.docs.filter(doc => {
@@ -385,7 +385,7 @@ async function main() {
         "👤 تسجيل تلميذ جديد",
         pupilName + (className ? " — " + className : "") + " أنشأ حساباً جديداً على Kadri_Class.",
         "new-pupil-profile-" + profileDoc.id,
-        teacherDevices
+        await getTeacherDevices()
       );
       if (sent > 0) {
         await profileDoc.ref.update({
