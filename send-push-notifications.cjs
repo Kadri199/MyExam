@@ -221,7 +221,11 @@ async function main() {
       const profileSnap = await db.collection("studentProfiles").doc(uid).get();
       if (!profileSnap.exists) throw new Error("New pupil profile was not found.");
       const profile = profileSnap.data();
-      await sendAll(
+      if (profile.teacherProfilePushSentAt) {
+        console.log("New-profile teacher alert already sent; skipping:", uid);
+        return;
+      }
+      const profileSent = await sendAll(
         "👤 تسجيل تلميذ جديد",
         (profile.name || "تلميذ جديد") +
           (profile.studentClass ? " — " + profile.studentClass : "") +
@@ -229,6 +233,11 @@ async function main() {
         "profile-created-" + uid,
         teacherOnlyDevices
       );
+      if (profileSent > 0) {
+        await profileSnap.ref.update({
+          teacherProfilePushSentAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
     } else if (eventType === "pupil_submission_created") {
       if (!uid || typeof eventData.testId !== "string") {
         throw new Error("Missing pupil UID or Wazifa ID for submission event.");
@@ -237,7 +246,11 @@ async function main() {
       const submissionSnap = await db.collection("submissions").doc(submissionId).get();
       if (!submissionSnap.exists) throw new Error("Pupil submission was not found.");
       const submission = submissionSnap.data();
-      await sendAll(
+      if (submission.teacherPushSentAt) {
+        console.log("Submission teacher alert already sent; skipping:", submissionId);
+        return;
+      }
+      const submissionSent = await sendAll(
         "📝 إجابة جديدة من تلميذ",
         (submission.name || "تلميذ") +
           (submission.studentClass ? " — " + submission.studentClass : "") +
@@ -245,28 +258,51 @@ async function main() {
         "submission-created-" + submissionId,
         teacherOnlyDevices
       );
+      if (submissionSent > 0) {
+        await submissionSnap.ref.update({
+          teacherPushSentAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
     } else if (eventType === "wazifa_published") {
       if (typeof eventData.testId !== "string") throw new Error("Missing published Wazifa ID.");
       const testSnap = await db.collection("examTests").doc(eventData.testId).get();
       if (!testSnap.exists) throw new Error("Published Wazifa was not found.");
       const test = testSnap.data();
-      await sendAll(
+      if (test.pupilPushSentAt) {
+        console.log("Wazifa publication alert already sent; skipping:", eventData.testId);
+        return;
+      }
+      const wazifaSent = await sendAll(
         "📘 وظيفة جديدة متاحة",
         (test.title || "تم نشر وظيفة جديدة") + " — ادخل إلى Kadri_Class وابدأ الحل. بالتوفيق! ✏️",
         "wazifa-published-" + eventData.testId,
         pupilDevices
       );
+      if (wazifaSent > 0) {
+        await testSnap.ref.update({
+          pupilPushSentAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
     } else if (eventType === "teacher_announcement") {
       if (typeof eventData.announcementId !== "string") throw new Error("Missing announcement ID.");
       const announcementSnap = await db.collection("announcements").doc(eventData.announcementId).get();
       if (!announcementSnap.exists) throw new Error("Published announcement was not found.");
       const announcement = announcementSnap.data();
-      await sendAll(
+      if (announcement.pushLastSentAt) {
+        console.log("Announcement push already sent; skipping:", eventData.announcementId);
+        return;
+      }
+      const announcementSent = await sendAll(
         "📢 " + (announcement.title || "إعلان من الأستاذ"),
         announcement.message || "",
         "teacher-announcement-" + eventData.announcementId,
         pupilDevices
       );
+      if (announcementSent > 0) {
+        await announcementSnap.ref.update({
+          pushLastSentAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
     } else if (eventType === "manual_pupil_reminder") {
       await sendAll(
         "🏆 هيا يا أبطال Kadri_Class!",
