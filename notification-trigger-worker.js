@@ -26,7 +26,7 @@ function json(data, status = 200) {
     status,
     headers: {
       "content-type": "application/json; charset=utf-8",
-      "access-control-allow-origin": "https://kadri199.github.io",
+      "access-control-allow-origin": "*",
       "access-control-allow-methods": "POST, OPTIONS",
       "access-control-allow-headers": "Authorization, Content-Type",
       "cache-control": "no-store"
