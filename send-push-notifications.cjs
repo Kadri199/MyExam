@@ -171,12 +171,10 @@ async function main() {
     targetDevices = [...new Map(targetDevices
       .filter(device => typeof device.token === "string" && device.token.length > 20)
       .map(device => [device.token, device])).values()];
-    if (!targetDevices.length) {
-      console.log("No registered devices; skipped:", tag);
-      return 0;
-    }
     let success = 0;
+    let failure = 0;
     const invalidRefs = [];
+    const failureReasons = {};
     for (let i = 0; i < targetDevices.length; i += 500) {
       const batch = targetDevices.slice(i, i + 500);
       const response = await messaging.sendEachForMulticast({
@@ -187,11 +185,16 @@ async function main() {
         webpush: { headers: { Urgency: "high" }, notification: { icon: "https://kadri199.github.io/MyExam/app-icon.jpg", tag } }
       });
       success += response.successCount;
+      failure += response.failureCount;
       response.responses.forEach((result, index) => {
-        if (!result.success && [
-          "messaging/registration-token-not-registered",
-          "messaging/invalid-registration-token"
-        ].includes(result.error?.code)) invalidRefs.push(batch[index].ref);
+        if (!result.success) {
+          const code = result.error?.code || "unknown";
+          failureReasons[code] = (failureReasons[code] || 0) + 1;
+          if ([
+            "messaging/registration-token-not-registered",
+            "messaging/invalid-registration-token"
+          ].includes(code)) invalidRefs.push(batch[index].ref);
+        }
       });
     }
     if (invalidRefs.length) {
@@ -199,7 +202,19 @@ async function main() {
       invalidRefs.forEach(ref => batch.delete(ref));
       await batch.commit();
     }
-    console.log(tag + ": delivered to " + success + " device(s); invalid tokens removed: " + invalidRefs.length);
+    const report = {
+      title,
+      tag,
+      targetCount: targetDevices.length,
+      successCount: success,
+      failureCount: failure,
+      invalidTokenCount: invalidRefs.length,
+      failureReasons,
+      sentAt: admin.firestore.FieldValue.serverTimestamp()
+    };
+    await db.collection("pushReports").add(report);
+    console.log(tag + ": Firebase accepted " + success + "/" + targetDevices.length +
+      " device(s); failed: " + failure + "; invalid tokens removed: " + invalidRefs.length);
     return success;
   }
 
