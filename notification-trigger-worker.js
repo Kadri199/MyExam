@@ -56,7 +56,7 @@ export default {
 
     if (identity.aud !== env.FIREBASE_PROJECT_ID ||
         identity.iss !== "https://securetoken.google.com/" + env.FIREBASE_PROJECT_ID ||
-        identity.email_verified !== "true" ||
+        !identity.email ||
         !identity.sub) {
       return json({ error: "Unauthorised identity" }, 403);
     }
