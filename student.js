@@ -13,6 +13,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import { firebaseConfig } from "./firebase-config.js";
+import { triggerKadriNotification } from "./push-trigger.js";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -810,6 +811,11 @@ $("authSubmitBtn").onclick = async () => {
         loginMethod: "name-class-pin",
         createdAt: serverTimestamp()
       });
+      try {
+        await triggerKadriNotification("pupil_profile_created");
+      } catch (pushError) {
+        console.warn("New-profile teacher notification could not be triggered:", pushError);
+      }
     } else {
       const credential = await signInWithEmailAndPassword(auth, authEmail, pin);
       const profile = await getDoc(doc(db, "studentProfiles", credential.user.uid));
@@ -1183,6 +1189,13 @@ $("submitBtn").onclick = async () => {
     });
 
     await batch.commit();
+
+    // Notify the teacher that this pupil submitted the selected Wazifa.
+    try {
+      await triggerKadriNotification("pupil_submission_created", { testId: activeTestId });
+    } catch (pushError) {
+      console.warn("Submission teacher notification could not be triggered:", pushError);
+    }
 
     // Publish the student's ranking entry.
     let rankingWarning = "";
