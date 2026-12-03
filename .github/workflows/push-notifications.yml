@@ -1,8 +1,7 @@
 name: Send Kadri_Class push notifications
 
 on:
-  schedule:
-    - cron: "0 18 * * *" # 19:00 in Algeria (UTC+1)
+  # Automatic schedule paused. Run manually from GitHub Actions when needed.
   workflow_dispatch:
     inputs:
       send_test:
