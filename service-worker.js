@@ -1,5 +1,5 @@
 
-const CACHE_NAME = "my-exam-v57";
+const CACHE_NAME = "my-exam-v58";
 
 const FILES_TO_CACHE = [
   "./",
@@ -14,6 +14,7 @@ const FILES_TO_CACHE = [
   "./style.css",
   "./einstein-avatar.png",
   "./student.js",
+  "./push-trigger.js",
   "./admin.js",
   "./exam-editor.js",
   "./exam-bank.js",
