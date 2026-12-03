@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 
 import {
   getFirestore, doc, getDoc, setDoc,
-  collection, getDocs, query, orderBy, where, deleteDoc,
+  collection, getDocs, query, orderBy, where, deleteDoc, limit,
   updateDoc, deleteField, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -152,8 +152,51 @@ $("studentPinsPanel")?.addEventListener("toggle", () => {
 $("announcementsNav")?.addEventListener("toggle", () => {
   if ($("announcementsNav").open && !announcementsLoaded) {
     loadAnnouncements();
+    loadPushReports();
   }
 });
+
+$("refreshPushReportsBtn")?.addEventListener("click", loadPushReports);
+
+async function loadPushReports() {
+  const list = $("pushReportsList");
+  if (!list) return;
+  list.innerHTML = '<p class="muted small">جارٍ تحميل تقارير الإرسال...</p>';
+  try {
+    const reportsQuery = query(
+      collection(db, "pushReports"),
+      orderBy("sentAt", "desc"),
+      limit(12)
+    );
+    const snap = await getDocs(reportsQuery);
+    if (snap.empty) {
+      list.innerHTML = '<p class="muted small">لا توجد تقارير بعد. ستظهر التقارير بعد تشغيل مهمة إرسال الإشعارات التالية.</p>';
+      return;
+    }
+    const stamp = value => value?.toDate ? value.toDate().toLocaleString("ar-DZ") : "—";
+    list.innerHTML = snap.docs.map(reportDoc => {
+      const item = reportDoc.data();
+      const reasons = item.failureReasons && Object.keys(item.failureReasons).length
+        ? Object.entries(item.failureReasons).map(([code, count]) => `${esc(code)}: ${Number(count) || 0}`).join("، ")
+        : "لا توجد";
+      return `
+        <article style="border:1px solid #dbeafe;background:white;border-radius:10px;padding:12px;margin:10px 0;">
+          <strong>${esc(item.title || item.tag || "إشعار")}</strong>
+          <div class="muted small" style="margin:5px 0;">${esc(stamp(item.sentAt))}</div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-top:10px;">
+            <div><strong>${Number(item.targetCount) || 0}</strong><div class="muted small">مستهدف</div></div>
+            <div><strong style="color:#15803d;">${Number(item.successCount) || 0}</strong><div class="muted small">قبله Firebase</div></div>
+            <div><strong style="color:#b91c1c;">${Number(item.failureCount) || 0}</strong><div class="muted small">فشل</div></div>
+            <div><strong>${Number(item.invalidTokenCount) || 0}</strong><div class="muted small">رموز محذوفة</div></div>
+          </div>
+          <div class="muted small" style="margin-top:8px;">أسباب الفشل: ${reasons}</div>
+        </article>`;
+    }).join("");
+  } catch (error) {
+    console.error("Push reports loading error:", error);
+    list.innerHTML = '<p class="muted small">تعذر تحميل تقارير الإشعارات. تحقق من صلاحيات Firestore وقواعد البيانات.</p>';
+  }
+}
 
 async function loadAnnouncements() {
   const list = $("adminAnnouncementsList");
