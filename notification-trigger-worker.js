@@ -43,22 +43,33 @@ export default {
     const match = auth.match(/^Bearer\s+(.+)$/i);
     if (!match) return json({ error: "Firebase sign-in required" }, 401);
 
-    let identity;
-    try {
-      const verify = await fetch(
-        "https://oauth2.googleapis.com/tokeninfo?id_token=" + encodeURIComponent(match[1])
-      );
-      if (!verify.ok) return json({ error: "Invalid or expired Firebase token" }, 401);
-      identity = await verify.json();
-    } catch {
-      return json({ error: "Could not verify sign-in" }, 502);
+    if (!env.FIREBASE_WEB_API_KEY) {
+      return json({ error: "Firebase verification is not configured" }, 503);
     }
 
-    if (identity.aud !== env.FIREBASE_PROJECT_ID ||
-        identity.iss !== "https://securetoken.google.com/" + env.FIREBASE_PROJECT_ID ||
-        !identity.email ||
-        !identity.sub) {
-      return json({ error: "Unauthorised identity" }, 403);
+    let identity;
+    try {
+      // Firebase ID tokens are verified through Identity Toolkit, not OAuth tokeninfo.
+      const verify = await fetch(
+        "https://identitytoolkit.googleapis.com/v1/accounts:lookup?key=" +
+          encodeURIComponent(env.FIREBASE_WEB_API_KEY),
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ idToken: match[1] })
+        }
+      );
+      const verification = await verify.json().catch(() => ({}));
+      const firebaseUser = verification.users && verification.users[0];
+      if (!verify.ok || !firebaseUser || !firebaseUser.localId || !firebaseUser.email) {
+        return json({ error: "Invalid or expired Firebase token" }, 401);
+      }
+      identity = {
+        sub: firebaseUser.localId,
+        email: firebaseUser.email
+      };
+    } catch {
+      return json({ error: "Could not verify sign-in" }, 502);
     }
 
     let body;
