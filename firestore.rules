@@ -73,6 +73,13 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // Push delivery reports are written only by the trusted Firebase Admin worker.
+    // The authorised teacher can read them from the dashboard.
+    match /pushReports/{reportId} {
+      allow read: if isTeacher();
+      allow create, update, delete: if false;
+    }
+
     match /announcements/{announcementId} {
       // Announcements are public so pupils can read them before signing in.
       allow read: if true;
