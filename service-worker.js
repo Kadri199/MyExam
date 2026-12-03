@@ -1,4 +1,25 @@
 
+/* Firebase Cloud Messaging background support */
+importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js");
+importScripts("https://www.gstatic.com/firebasejs/10.12.2/firebase-messaging-compat.js");
+firebase.initializeApp({
+  apiKey: "AIzaSyDm-DVhhxwpR6yOaUhtVg3UXaih7Kdq5Hc",
+  authDomain: "my-exam-45cac.firebaseapp.com",
+  projectId: "my-exam-45cac",
+  storageBucket: "my-exam-45cac.firebasestorage.app",
+  messagingSenderId: "69950531358",
+  appId: "1:69950531358:web:7568b58ac8c9be29dacb0f"
+});
+const kadriMessaging = firebase.messaging();
+kadriMessaging.onBackgroundMessage(payload => {
+  const title = payload.notification?.title || "Kadri_Class";
+  self.registration.showNotification(title, {
+    body: payload.notification?.body || "",
+    icon: "./app-icon.jpg",
+    data: payload.data || {}
+  });
+});
+
 const CACHE_NAME = "my-exam-v58";
 
 const FILES_TO_CACHE = [
