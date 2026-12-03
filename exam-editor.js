@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getFirestore, doc, getDoc, setDoc, collection, getDocs } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { triggerKadriNotification } from "./push-trigger.js";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -297,6 +298,13 @@ async function publishSelectedTest() {
   activeTestId = selectedTestId;
   renderTestManager();
   status("تم نشر الوظيفة المحددة للتلاميذ.");
+  try {
+    await triggerKadriNotification("wazifa_published", { testId: selectedTestId });
+    status("تم نشر الوظيفة وإطلاق إشعار التلاميذ.");
+  } catch (pushError) {
+    console.warn("Wazifa publication push trigger failed:", pushError);
+    status("تم نشر الوظيفة، لكن تعذر تشغيل إشعار الهاتف: " + pushError.message);
+  }
 }
 $("editor").addEventListener("input",scheduleAutosave);
 $("editor").addEventListener("change",scheduleAutosave);
