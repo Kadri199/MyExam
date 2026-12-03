@@ -13,6 +13,7 @@ import {
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 
 import { firebaseConfig } from "./firebase-config.js";
+import { triggerKadriNotification } from "./push-trigger.js";
 
 const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
@@ -245,6 +246,24 @@ async function loadAnnouncements() {
   }
 }
 
+const sendPupilReminderBtn = $("sendPupilReminderBtn");
+if (sendPupilReminderBtn) {
+  sendPupilReminderBtn.onclick = async () => {
+    const status = $("pupilReminderStatus");
+    sendPupilReminderBtn.disabled = true;
+    status.textContent = "جارٍ إرسال التذكير إلى أجهزة التلاميذ...";
+    try {
+      await triggerKadriNotification("manual_pupil_reminder");
+      status.textContent = "تم تشغيل إرسال التذكير إلى التلاميذ.";
+    } catch (error) {
+      console.error("Manual pupil reminder failed:", error);
+      status.textContent = "تعذر إرسال التذكير: " + error.message;
+    } finally {
+      sendPupilReminderBtn.disabled = false;
+    }
+  };
+}
+
 $("publishAnnouncementBtn").onclick = async () => {
   const title = $("announcementTitle").value.trim();
   const message = $("announcementMessage").value.trim();
@@ -263,9 +282,16 @@ $("publishAnnouncementBtn").onclick = async () => {
   try {
     const ref = doc(collection(db, "announcements"));
     await setDoc(ref, { title, message, createdAt: serverTimestamp() });
+    try {
+      await triggerKadriNotification("teacher_announcement", { announcementId: ref.id });
+      status.textContent = "تم نشر الإعلان وإطلاق إشعار التلاميذ.";
+    } catch (pushError) {
+      console.warn("Announcement push trigger failed:", pushError);
+      status.textContent = "تم نشر الإعلان، لكن تعذر تشغيل إشعار الهاتف: " + pushError.message;
+    }
     $("announcementTitle").value = "";
     $("announcementMessage").value = "";
-    status.textContent = "تم نشر الإشعار وظهر في ملفات التلاميذ.";
+    if (!status.textContent.includes("تم نشر الإعلان")) status.textContent = "تم نشر الإشعار وظهر في ملفات التلاميذ.";
     await loadAnnouncements();
   } catch (error) {
     console.error("Announcement publish error:", error);
