@@ -282,13 +282,6 @@ async function main() {
     return;
   }
 
-  // Keep the old manual test switches available as a diagnostic fallback.
-  // No event type means no routine/daily notifications are sent anymore.
-  if (process.env.SEND_TEST_PUSH !== "true" && process.env.SEND_TEACHER_TEST !== "true") {
-    console.log("No event supplied; routine notifications are disabled.");
-    return;
-  }
-
   const parts = new Intl.DateTimeFormat("en-GB", {
     timeZone: "Africa/Algiers", year: "numeric", month: "2-digit", day: "2-digit",
     hour: "2-digit", minute: "2-digit", hourCycle: "h23"
@@ -312,6 +305,13 @@ async function main() {
       "إذا وصلتك هذه الرسالة، فقد نجح إرسال الإشعارات إلى جهازك.",
       "manual-test-" + now
     );
+  }
+
+  // Manual diagnostics are the only non-event sends allowed.
+  // All routine, daily and legacy release notifications remain disabled.
+  if (!process.env.EVENT_TYPE) {
+    console.log("Manual test finished; no routine notifications will run.");
+    return;
   }
 
   // One-time Wazifa 4 announcement for registered pupil devices only.
