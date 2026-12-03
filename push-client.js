@@ -78,7 +78,12 @@ async function enableWeb(role) {
   let permission = Notification.permission;
   if (permission === "default") permission = await Notification.requestPermission();
   if (permission !== "granted") throw new Error("لم تسمح بإرسال الإشعارات. يمكنك تفعيلها من إعدادات الهاتف.");
-  const registration = await navigator.serviceWorker.register("./service-worker.js");
+  await navigator.serviceWorker.register("./service-worker.js");
+  // Wait until the root-scope service worker is active before Firebase subscribes.
+  const registration = await navigator.serviceWorker.ready;
+  if (!registration.active || registration.active.state !== "activated") {
+    throw new Error("خدمة الإشعارات لم تصبح جاهزة بعد. حدّث الصفحة وحاول مجدداً.");
+  }
   if (!(await isSupported())) throw new Error("خدمة الإشعارات غير مدعومة في هذا المتصفح.");
   const { app } = getServices();
   const messaging = getMessaging(app);
