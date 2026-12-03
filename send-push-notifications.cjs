@@ -108,51 +108,49 @@ async function main() {
   const schedulerSnap = await schedulerRef.get();
   const scheduler = schedulerSnap.exists ? schedulerSnap.data() : {};
 
-  // Read push devices once per run. Merge duplicate token records in memory
-  // instead of running a migration that rewrites/deletes the whole collection
-  // on every scheduled execution.
-  const devicesSnap = await db.collection("pushDevices").get();
-  const tokenGroups = new Map();
-  for (const deviceDoc of devicesSnap.docs) {
-    const data = deviceDoc.data();
-    const token = typeof data.token === "string" ? data.token.trim() : "";
-    if (token.length <= 20) continue;
-    const registrations = Array.isArray(data.registrations)
-      ? data.registrations
-      : (data.uid ? [{ uid: data.uid, role: data.role || "student", platform: data.platform || "unknown" }] : []);
-    const group = tokenGroups.get(token) || { refs: [], registrations: [] };
-    group.refs.push(deviceDoc.ref);
-    group.registrations.push(...registrations);
-    tokenGroups.set(token, group);
+  // Load device tokens only when a notification is actually due.
+  // Scheduled checks that have nothing to send consume no pushDevices reads.
+  let devices = null;
+  let teacherDevices = null;
+  async function getDevices() {
+    if (devices) return devices;
+    const devicesSnap = await db.collection("pushDevices").get();
+    const tokenGroups = new Map();
+    for (const deviceDoc of devicesSnap.docs) {
+      const data = deviceDoc.data();
+      const token = typeof data.token === "string" ? data.token.trim() : "";
+      if (token.length <= 20) continue;
+      const registrations = Array.isArray(data.registrations)
+        ? data.registrations
+        : (data.uid ? [{ uid: data.uid, role: data.role || "student", platform: data.platform || "unknown" }] : []);
+      const group = tokenGroups.get(token) || { refs: [], registrations: [] };
+      group.refs.push(deviceDoc.ref);
+      group.registrations.push(...registrations);
+      tokenGroups.set(token, group);
+    }
+    devices = [...tokenGroups.entries()].map(([token, group]) => {
+      const registrations = [...new Map(
+        group.registrations
+          .filter(item => item && typeof item.uid === "string" && item.uid && typeof item.role === "string")
+          .map(item => [item.uid + "|" + item.role, {
+            uid: item.uid, role: item.role, platform: item.platform || "unknown"
+          }])
+      ).values()];
+      return { token, ref: group.refs[0], refs: group.refs, registrations };
+    });
+    return devices;
+  }
+  async function getTeacherDevices() {
+    if (teacherDevices) return teacherDevices;
+    teacherDevices = (await getDevices()).filter(device =>
+      device.registrations.some(item => item.role === "teacher") &&
+      !device.registrations.some(item => item.role === "student")
+    );
+    return teacherDevices;
   }
 
-  const devices = [...tokenGroups.entries()].map(([token, group]) => {
-    const registrations = [...new Map(
-      group.registrations
-        .filter(item => item && typeof item.uid === "string" && item.uid && typeof item.role === "string")
-        .map(item => [item.uid + "|" + item.role, {
-          uid: item.uid, role: item.role, platform: item.platform || "unknown"
-        }])
-    ).values()];
-    return { token, ref: group.refs[0], refs: group.refs, registrations };
-  });
-  const teacherDevices = devices.filter(device => {
-    const registrations = device.registrations;
-    return registrations.some(item => item.role === "teacher") &&
-      !registrations.some(item => item.role === "student");
-  });
-
-  // Teacher-only notifications must never go to a token that is also
-  // registered for a pupil account on a shared device.
-  const teacherDevices = devices.filter(device => {
-    const registrations = Array.isArray(device.registrations)
-      ? device.registrations
-      : (device.uid ? [{ uid: device.uid, role: device.role || "student" }] : []);
-    return registrations.some(item => item.role === "teacher") &&
-      !registrations.some(item => item.role === "student");
-  });
-
-  async function sendAll(title, body, tag, targetDevices = devices, targetUrl = "https://kadri199.github.io/MyExam/") {
+  async function sendAll(title, body, tag, targetDevices = null, targetUrl = "https://kadri199.github.io/MyExam/") {
+    if (!targetDevices) targetDevices = await getDevices();
     // Defensive token-level deduplication, even if unexpected legacy records remain.
     targetDevices = [...new Map(targetDevices
       .filter(device => typeof device.token === "string" && device.token.length > 20)
@@ -217,7 +215,7 @@ async function main() {
       "🔔 اختبار إشعارات الأستاذ",
       "إذا وصلتك هذه الرسالة، فقد نجح إرسال إشعارات الأستاذ إلى هذا الجهاز.",
       "teacher-test-" + now,
-      teacherDevices
+      await getTeacherDevices()
     );
   }
 
@@ -234,7 +232,7 @@ async function main() {
     if (scheduler.wazifa4ReleasePushSent === "v1") {
       console.log("Wazifa 4 release notification already sent; skipping.");
     } else {
-      const pupilDevices = devices.filter(device => {
+      const pupilDevices = (await getDevices()).filter(device => {
         const registrations = Array.isArray(device.registrations)
           ? device.registrations
           : (device.uid ? [{ uid: device.uid, role: device.role || "student" }] : []);
@@ -264,7 +262,7 @@ async function main() {
         "🎮 لعبة جديدة: مغامرة الهندسة",
         "انطلقت مغامرة الهندسة على Kadri_Class! اختبر مهاراتك وافتح المراحل الخمس. ابدأ المغامرة الآن! 📐",
         "geometry-adventure-release-v1",
-        devices,
+        await getDevices(),
         "https://kadri199.github.io/MyExam/geometry-adventure.html"
       );
       if (sent > 0) {
@@ -304,8 +302,7 @@ async function main() {
   // Daily reminder for whichever exam is currently published.
   // It runs at 19:00 Algeria time and repeats once per local day only while
   // the active exam's configured startAt/endAt window is open.
-  const examsSnap = await db.doc("settings/exams").get();
-  const examsMeta = examsSnap.exists ? examsSnap.data() : {};
+  const examsMeta = dailyMetaSnap.exists ? dailyMetaSnap.data() : {};
   const activeTestId = typeof examsMeta.activeTestId === "string" ? examsMeta.activeTestId : "";
   if (activeTestId && localHour >= 19) {
     const activeExamSnap = await db.collection("examTests").doc(activeTestId).get();
@@ -330,7 +327,7 @@ async function main() {
         // eligible only while at least one registered pupil has not submitted.
         // A mixed teacher+pupil token is deliberately excluded to avoid leaking
         // teacher-targeted notifications to a pupil on a shared device.
-        const activeExamDevices = devices.filter(device => {
+        const activeExamDevices = (await getDevices()).filter(device => {
           const registrations = Array.isArray(device.registrations)
             ? device.registrations
             : (device.uid ? [{ uid: device.uid, role: device.role || "student" }] : []);
@@ -372,7 +369,8 @@ async function main() {
     }, { merge: true });
     console.log("Teacher new-profile alerts initialized; existing profiles will not be replayed.");
   } else if (teacherDevices.length) {
-    const profilesSnap = await db.collection("studentProfiles").get();
+    const profilesSnap = await db.collection("studentProfiles")
+      .where("createdAt", ">=", admin.firestore.Timestamp.fromMillis(profilePushStart)).get();
     const newProfiles = profilesSnap.docs.filter(doc => {
       const data = doc.data();
       const createdAt = data.createdAt?.toMillis?.() ?? 0;
@@ -399,7 +397,8 @@ async function main() {
 
   // Send each recent announcement push notification only once.
   // pushLastSentAt is retained as the sent marker for existing announcements.
-  const announcementsSnap = await db.collection("announcements").get();
+  const announcementsSnap = await db.collection("announcements")
+    .where("createdAt", ">=", admin.firestore.Timestamp.fromMillis(now - 24 * 60 * 60 * 1000)).get();
   for (const announcementDoc of announcementsSnap.docs) {
     const item = announcementDoc.data();
     const createdAt = item.createdAt?.toMillis?.() ?? 0;
