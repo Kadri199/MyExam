@@ -127,14 +127,14 @@ function formatMathText(value) {
         break;
       }
       const latex = text.slice(start + open.length, end);
-      result += \`
+      result += `
         <math-field
           read-only
           virtual-keyboard-mode="off"
-          data-math-latex="\${esc(latex)}"
+          data-math-latex="${esc(latex)}"
           style="display:inline-block;border:none;background:transparent;padding:0 2px;margin:0 2px;pointer-events:none;vertical-align:middle;min-width:0;max-width:100%;"
         ></math-field>
-      \`;
+      `;
       position = end + close.length;
     }
     return result;
