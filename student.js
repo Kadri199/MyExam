@@ -103,49 +103,54 @@ async function makeStudentAuthEmail(fullName, classId, pin) {
   return "student-" + hash + "@kadri-class.com";
 }
 
-// Convert text containing \( LaTeX \) into readable mathematical formulas.
+// Safely render the limited rich-text tags used by question 17 and inline LaTeX.
 function formatMathText(value) {
-  const text = String(value ?? "");
-  const open = "\\(";
-  const close = "\\)";
+  const source = String(value ?? "");
+  const safeTokens = source.split(/(<\/?div\b[^>]*>|<\/?strong>|<br\s*\/?>)/gi);
 
-  let result = "";
-  let position = 0;
+  function formatLatex(text) {
+    const open = "\\(";
+    const close = "\\)";
+    let result = "";
+    let position = 0;
 
-  while (position < text.length) {
-    const start = text.indexOf(open, position);
-
-    if (start === -1) {
-      result += esc(text.slice(position));
-      break;
+    while (position < text.length) {
+      const start = text.indexOf(open, position);
+      if (start === -1) {
+        result += esc(text.slice(position));
+        break;
+      }
+      result += esc(text.slice(position, start));
+      const end = text.indexOf(close, start + open.length);
+      if (end === -1) {
+        result += esc(text.slice(start));
+        break;
+      }
+      const latex = text.slice(start + open.length, end);
+      result += \`
+        <math-field
+          read-only
+          virtual-keyboard-mode="off"
+          data-math-latex="\${esc(latex)}"
+          style="display:inline-block;border:none;background:transparent;padding:0 2px;margin:0 2px;pointer-events:none;vertical-align:middle;min-width:0;max-width:100%;"
+        ></math-field>
+      \`;
+      position = end + close.length;
     }
-
-    result += esc(text.slice(position, start));
-
-    const end = text.indexOf(close, start + open.length);
-
-    if (end === -1) {
-      result += esc(text.slice(start));
-      break;
-    }
-
-    const latex = text.slice(start + open.length, end);
-
-    result += `
-      <math-field
-        read-only
-        virtual-keyboard-mode="off"
-        data-math-latex="${esc(latex)}"
-        style="display:inline-block;border:none;background:transparent;padding:0;margin:0 3px;pointer-events:none;vertical-align:middle;min-width:0;"
-      ></math-field>
-    `;
-
-    position = end + close.length;
+    return result;
   }
 
-  return result;
+  return safeTokens.map(token => {
+    if (/^<div\b/i.test(token)) {
+      return '<div dir="rtl" style="direction:rtl;text-align:right;line-height:2.1;white-space:normal;">';
+    }
+    if (/^<\/div\s*>$/i.test(token)) return '</div>';
+    if (/^<strong\s*>$/i.test(token)) return '<strong>';
+    if (/^<\/strong\s*>$/i.test(token)) return '</strong>';
+    if (/^<br\s*\/?>$/i.test(token)) return '<br>';
+    return formatLatex(token);
+  }).join("");
 }
-
 // Activate mathematical expressions after rendering.
 function activateMathFields() {
   document.querySelectorAll("#questions math-field[data-math-latex]")
