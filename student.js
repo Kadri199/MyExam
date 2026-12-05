@@ -484,21 +484,35 @@ async function openStudentProfile() {
     // migrated in memory so pupils can still access the original revision.
     let revisionEntries = [];
     try {
-      const revisionSnap = await getDoc(doc(db, "settings", "examRevision"));
-      if (revisionSnap.exists()) {
-        const revisionData = revisionSnap.data();
-        if (Array.isArray(revisionData.revisions)) {
-          revisionEntries = revisionData.revisions.filter(item =>
-            item && item.id && item.published !== false &&
-            Array.isArray(item.exercises) && item.exercises.length === 2
-          );
-        } else if (Array.isArray(revisionData.exercises) && revisionData.exercises.length === 2) {
-          revisionEntries = [{
-            id: "revision-legacy",
-            title: revisionData.title || "مراجعة الاختبار",
-            exercises: revisionData.exercises,
-            published: revisionData.published !== false
-          }];
+      // New revisions live in their own documents; each exercise image is a
+      // separate document so the Firestore 1 MiB document limit is respected.
+      const revisionSnapshot = await getDocs(collection(db, "examRevisions"));
+      for (const revisionDoc of revisionSnapshot.docs) {
+        const metadata = revisionDoc.data();
+        if (metadata.published === false) continue;
+        const exerciseSnaps = await Promise.all([1, 2].map(number =>
+          getDoc(doc(db, "examRevisions", revisionDoc.id, "exercises", "exercise" + number))
+        ));
+        const exercises = exerciseSnaps.map(snap => snap.exists() ? snap.data().imageData : "");
+        if (exercises.every(Boolean)) {
+          revisionEntries.push({ id: revisionDoc.id, title: metadata.title, exercises });
+        }
+      }
+
+      // Backward compatibility for the original single-revision document.
+      const legacySnap = await getDoc(doc(db, "settings", "examRevision"));
+      if (legacySnap.exists()) {
+        const legacy = legacySnap.data();
+        const legacyItems = Array.isArray(legacy.revisions)
+          ? legacy.revisions
+          : (Array.isArray(legacy.exercises) && legacy.exercises.length === 2
+              ? [{ id: "revision-legacy", title: legacy.title, exercises: legacy.exercises, published: legacy.published }]
+              : []);
+        for (const item of legacyItems) {
+          if (item?.id && item.published !== false && Array.isArray(item.exercises) && item.exercises.length === 2
+              && !revisionEntries.some(existing => existing.id === item.id)) {
+            revisionEntries.push(item);
+          }
         }
       }
     } catch (revisionError) {
