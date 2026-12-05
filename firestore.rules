@@ -113,10 +113,11 @@ service cloud.firestore {
 
       match /exercises/{exerciseId} {
         allow read: if true;
-        allow create, update, delete: if isTeacher()
+        allow create, update: if isTeacher()
           && exerciseId in ['exercise1', 'exercise2']
           && request.resource.data.imageData is string
           && request.resource.data.imageData.size() <= 900000;
+        allow delete: if isTeacher();
       }
     }
 
