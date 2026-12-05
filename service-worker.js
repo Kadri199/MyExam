@@ -20,7 +20,7 @@ kadriMessaging.onBackgroundMessage(payload => {
   });
 });
 
-const CACHE_NAME = "my-exam-v64";
+const CACHE_NAME = "my-exam-v65";
 
 const FILES_TO_CACHE = [
   "./",
