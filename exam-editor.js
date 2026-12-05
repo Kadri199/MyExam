@@ -35,7 +35,7 @@ function mathEditor(key) {
 }
 function renderTestManager() {
   $("testManager").innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
-    ${tests.map(t=>`<button type="button" data-test="${esc(t.id)}" class="${t.id===selectedTestId?"primary":"secondary"}">${esc(t.title||"اختبار")} ${t.id===activeTestId?"— منشورة":""}</button>`).join("")}
+    ${tests.map(t=>`<div style="display:flex;gap:5px;align-items:center;"><button type="button" data-test="${esc(t.id)}" class="${t.id===selectedTestId?"primary":"secondary"}">${esc(t.title||"اختبار")} ${t.id===activeTestId?"— منشورة":""}</button><button type="button" data-delete-test="${esc(t.id)}" title="إزالة من إعدادات الأستاذ فقط" style="background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;">🗑️</button></div>`).join("")}
     <button id="addTestBtn" class="secondary" type="button">＋ إضافة اختبار</button>
   </div>
   <button id="publishTestBtn" class="primary" type="button">نشر الوظيفة المحددة للتلاميذ</button>`;
@@ -45,6 +45,7 @@ function renderTestManager() {
     await loadQuiz();
     renderTestManager();
   });
+  document.querySelectorAll("[data-delete-test]").forEach(button => button.onclick = () => removeTestFromSettings(button.dataset.deleteTest));
   $("addTestBtn").onclick = addTest;
   $("publishTestBtn").onclick = publishSelectedTest;
 }
@@ -162,7 +163,12 @@ if (!existingWazifa4) {
   const metaRef = doc(db,"settings","exams");
   const metaSnap = await getDoc(metaRef);
   const meta = metaSnap.exists() ? metaSnap.data() : {};
-  activeTestId = meta.activeTestId && tests.some(t=>t.id===meta.activeTestId) ? meta.activeTestId : "wazifa2";
+  if (Array.isArray(meta.tests)) {
+    const allowedIds = new Set(meta.tests.map(item => item.id));
+    tests = tests.filter(test => allowedIds.has(test.id));
+  }
+  activeTestId = meta.activeTestId && tests.some(t=>t.id===meta.activeTestId) ? meta.activeTestId : (tests[0]?.id || "");
+  if (!tests.length) throw new Error("لا توجد اختبارات في الإعدادات. أضف اختباراً جديداً للمتابعة.");
   await setDoc(metaRef,{activeTestId,tests:tests.map(t=>({id:t.id,title:t.title}))},{merge:true});
   selectedTestId = activeTestId;
   renderTestManager();
@@ -271,6 +277,29 @@ async function saveNow() {
     return false;
   }
 }
+async function removeTestFromSettings(testId) {
+  const item = tests.find(test => test.id === testId);
+  if (!item) return;
+  if (tests.length <= 1) {
+    alert("يجب الاحتفاظ باختبار واحد على الأقل. أضف اختباراً آخر أولاً.");
+    return;
+  }
+  const confirmed = confirm("هل تريد إزالة «" + (item.title || "الاختبار") + "» من إعدادات الأستاذ؟\n\nسيختفي من قائمة الوظائف المتاحة، لكن لن تُحذف إجابات التلاميذ أو الصور أو سجلات الترتيب، ولن يُحذف ملف الاختبار المخزّن.");
+  if (!confirmed) return;
+  if (dirty && !await saveNow()) return;
+  tests = tests.filter(test => test.id !== testId);
+  const nextActive = activeTestId === testId ? tests[0].id : activeTestId;
+  selectedTestId = selectedTestId === testId ? nextActive : selectedTestId;
+  activeTestId = nextActive;
+  await setDoc(doc(db, "settings", "exams"), {
+    activeTestId,
+    tests: tests.map(test => ({ id: test.id, title: test.title }))
+  }, { merge: true });
+  renderTestManager();
+  await loadQuiz();
+  status("تمت إزالة الاختبار من إعدادات الأستاذ فقط. السجلات القديمة محفوظة.");
+}
+
 async function addTest() {
   if (dirty && !await saveNow()) return;
   const title = prompt("اكتب اسم الاختبار الجديد");
