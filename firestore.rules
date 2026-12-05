@@ -98,6 +98,8 @@ service cloud.firestore {
 
     match /settings/quiz { allow read: if true; allow write: if isTeacher(); }
     match /settings/exams { allow read: if true; allow write: if isTeacher(); }
+    // Published exam revision: pupils can view it; only the teacher can create or edit it.
+    match /settings/examRevision { allow read: if true; allow write: if isTeacher(); }
     match /examTests/{testId} { allow read: if true; allow create, update, delete: if isTeacher(); }
 
     match /submissions/{submissionId} {
