@@ -535,20 +535,16 @@ function answerQuestion(index,button){
   updateUI();persist();
   timer=window.setTimeout(()=>{if(!state.ended)renderQuestion();},850);
  }else{
-  button.classList.add("wrong");
+  // A wrong choice only costs one heart: do not reveal the answer or show feedback.
   state.hearts=Math.max(0,state.hearts-1);
-  $("feedback").className="feedback notice";
-  $("feedback").textContent="إجابة غير صحيحة. "+currentQuestion.e+" خسرت قلباً واحداً. حاول مرة أخرى في السؤال نفسه.";
+  $("feedback").textContent="";
+  $("feedback").className="feedback";
   updateUI();persist();
   if(state.hearts===0){
-   const correctIndex=currentQuestion.choices.findIndex(choice=>choice.correct);
-   const correctButton=buttons[correctIndex];
-   if(correctButton)correctButton.classList.add("correct");
-   $("feedback").textContent="نفدت القلوب الخمسة! الإجابة الصحيحة هي: "+currentQuestion.a;
-   updateUI();persist();
-   timer=window.setTimeout(()=>{if(!state.ended)restartCurrentStageAfterHearts();},1800);
+   restartCurrentStageAfterHearts();
   }else{
-   timer=window.setTimeout(()=>{if(!state.ended)retrySameQuestion();},1200);
+   // Keep the exact same question and let the player choose again immediately.
+   retrySameQuestion();
   }
  }
 }
