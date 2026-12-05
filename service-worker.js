@@ -20,7 +20,7 @@ kadriMessaging.onBackgroundMessage(payload => {
   });
 });
 
-const CACHE_NAME = "my-exam-v62";
+const CACHE_NAME = "my-exam-v63";
 
 const FILES_TO_CACHE = [
   "./",
@@ -32,12 +32,14 @@ const FILES_TO_CACHE = [
   "./game-celebration.js",
   "./admin.html",
   "./exam-editor.html",
+  "./revision-editor.html",
   "./style.css",
   "./einstein-avatar.png",
   "./student.js",
   "./push-trigger.js",
   "./admin.js",
   "./exam-editor.js",
+  "./revision-editor.js",
   "./exam-bank.js",
   "./manifest.json"
 ];
