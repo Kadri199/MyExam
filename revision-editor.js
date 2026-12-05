@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, collection, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -38,14 +38,21 @@ function compress(file) {
       canvas.height = Math.round(img.height * scale);
       canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
       URL.revokeObjectURL(url);
-      canvas.toBlob(blob => {
+      let quality = 0.72;
+      const encode = () => canvas.toBlob(blob => {
         if (!blob) return reject(new Error("تعذر ضغط الصورة."));
-        if (blob.size > 850 * 1024) return reject(new Error("الصورة كبيرة؛ اختر صورة أصغر."));
+        if (blob.size > 650 * 1024 && quality > 0.35) {
+          quality -= 0.08;
+          encode();
+          return;
+        }
+        if (blob.size > 650 * 1024) return reject(new Error("الصورة كبيرة؛ اختر صورة أصغر."));
         const reader = new FileReader();
         reader.onload = () => resolve(reader.result);
         reader.onerror = reject;
         reader.readAsDataURL(blob);
-      }, "image/jpeg", 0.78);
+      }, "image/jpeg", quality);
+      encode();
     };
     img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("تعذر قراءة الصورة.")); };
     img.src = url;
@@ -72,19 +79,23 @@ onAuthStateChanged(auth, async user => {
   }
   $("revisionApp").classList.remove("hidden");
   try {
-    const snap = await getDoc(doc(db, "settings", "examRevision"));
-    if (snap.exists()) {
-      const data = snap.data();
-      if (Array.isArray(data.revisions)) {
-        revisions = data.revisions;
-      } else if (Array.isArray(data.exercises) && data.exercises.length === 2 && data.published !== false) {
-        revisions = [{
-          id: "revision-legacy",
-          title: data.title || "مراجعة الاختبار",
-          exercises: data.exercises,
-          published: true,
-          updatedAt: data.updatedAt || Date.now()
-        }];
+    const snapshot = await getDocs(collection(db, "examRevisions"));
+    revisions = snapshot.docs.map(item => ({ id: item.id, ...item.data() }))
+      .filter(item => item.published !== false);
+
+    // Include older revisions saved in the previous single-document format.
+    const legacySnap = await getDoc(doc(db, "settings", "examRevision"));
+    if (legacySnap.exists()) {
+      const data = legacySnap.data();
+      const oldItems = Array.isArray(data.revisions)
+        ? data.revisions
+        : (Array.isArray(data.exercises) && data.exercises.length === 2
+            ? [{ id: "revision-legacy", title: data.title, exercises: data.exercises, published: data.published }]
+            : []);
+      for (const item of oldItems) {
+        if (item?.id && item.published !== false && !revisions.some(existing => existing.id === item.id)) {
+          revisions.push({ id: item.id, title: item.title, published: true, legacy: true });
+        }
       }
     }
     renderRevisions();
@@ -101,18 +112,22 @@ $("saveRevision").onclick = async () => {
   try {
     const title = $("revisionTitle").value.trim() || ("مراجعة الاختبار " + (revisions.length + 1));
     if (newExercises.some(image => !image)) throw new Error("أضف صورة التمرينين قبل النشر.");
-    revisions.push({
-      id: "revision-" + crypto.randomUUID().replace(/-/g, ""),
+    const revisionId = "revision-" + crypto.randomUUID().replace(/-/g, "");
+    const batch = writeBatch(db);
+    batch.set(doc(db, "examRevisions", revisionId), {
       title,
-      exercises: [...newExercises],
-      updatedAt: Date.now(),
-      published: true
+      published: true,
+      updatedAt: Date.now()
     });
-    await setDoc(doc(db, "settings", "examRevision"), {
-      revisions,
-      updatedAt: Date.now(),
-      published: true
-    });
+    for (let n = 1; n <= 2; n++) {
+      batch.set(doc(db, "examRevisions", revisionId, "exercises", "exercise" + n), {
+        exerciseNumber: n,
+        imageData: newExercises[n - 1],
+        updatedAt: Date.now()
+      });
+    }
+    await batch.commit();
+    revisions.push({ id: revisionId, title, published: true });
     newExercises = ["", ""];
     $("revisionTitle").value = "";
     for (let n = 1; n <= 2; n++) {
@@ -123,8 +138,7 @@ $("saveRevision").onclick = async () => {
     renderRevisions();
     $("status").textContent = "تم نشر المراجعة الجديدة. بقيت المراجعات السابقة محفوظة.";
   } catch (error) {
-    // Do not leave an unsaved item in the in-memory list.
-    if (revisions.length && revisions[revisions.length - 1]?.exercises?.[0] === newExercises[0]) revisions.pop();
+    console.error("Publish revision error:", error);
     $("status").textContent = "تعذر النشر: " + error.message;
   } finally {
     button.disabled = false;
