@@ -480,6 +480,70 @@ async function openStudentProfile() {
         </div>`
       : '<p class="muted">لا توجد وظائف منشورة حالياً.</p>';
 
+    // Load every published exam revision. Older single-revision documents are
+    // migrated in memory so pupils can still access the original revision.
+    let revisionEntries = [];
+    try {
+      const revisionSnap = await getDoc(doc(db, "settings", "examRevision"));
+      if (revisionSnap.exists()) {
+        const revisionData = revisionSnap.data();
+        if (Array.isArray(revisionData.revisions)) {
+          revisionEntries = revisionData.revisions.filter(item =>
+            item && item.id && item.published !== false &&
+            Array.isArray(item.exercises) && item.exercises.length === 2
+          );
+        } else if (Array.isArray(revisionData.exercises) && revisionData.exercises.length === 2) {
+          revisionEntries = [{
+            id: "revision-legacy",
+            title: revisionData.title || "مراجعة الاختبار",
+            exercises: revisionData.exercises,
+            published: revisionData.published !== false
+          }];
+        }
+      }
+    } catch (revisionError) {
+      console.error("Exam revisions loading error:", revisionError);
+    }
+
+    const revisionCards = [];
+    for (const revision of revisionEntries) {
+      const submissionId = user.uid + "__" + revision.id;
+      const answerSnaps = await Promise.all([1, 2].map(number =>
+        getDoc(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise" + number))
+      ));
+      const answerData = answerSnaps.map(snap => snap.exists() ? snap.data() : null);
+      const exerciseHtml = [1, 2].map(number => {
+        const answer = answerData[number - 1];
+        return `
+          <div style="border:1px solid #dbeafe;border-radius:12px;padding:12px;margin:12px 0;background:#fff;">
+            <h4 style="margin:0 0 10px;">التمرين ${number}</h4>
+            <img src="${esc(revision.exercises[number - 1])}" alt="صورة التمرين ${number}" style="display:block;width:100%;max-width:760px;height:auto;margin:8px auto;border-radius:8px;border:1px solid #e5e7eb;">
+            ${answer?.imageData ? `<p style="color:#15803d;font-weight:600;">✓ تم إرسال حل هذا التمرين ${answer.submittedAt?.toDate ? "في " + esc(answer.submittedAt.toDate().toLocaleString("ar-DZ")) : ""}</p><img src="${esc(answer.imageData)}" alt="الحل المرسل" style="display:block;width:100%;max-width:620px;height:auto;margin:8px auto;border:1px solid #bbf7d0;border-radius:8px;">` : '<p class="muted small">لم ترسل الحل بعد.</p>'}
+            <label for="revisionAnswerFile-${esc(revision.id)}-${number}">صورة حل التمرين ${number}</label>
+            <input id="revisionAnswerFile-${esc(revision.id)}-${number}" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
+            <button type="button" class="secondary" data-submit-revision-answer data-revision-id="${esc(revision.id)}" data-exercise="${number}" style="width:100%;">${answer?.imageData ? "تحديث صورة الحل" : "إرسال حل التمرين " + number}</button>
+          </div>`;
+      }).join("");
+      revisionCards.push(`
+        <article style="border:1px solid #cbd5e1;border-radius:12px;margin:10px 0;overflow:hidden;">
+          <button type="button" data-open-revision="${esc(revision.id)}" style="display:block;width:100%;text-align:right;padding:14px;border:0;background:#eff6ff;color:#1e3a8a;font:inherit;cursor:pointer;">
+            <strong>${esc(revision.title || "مراجعة الاختبار")}</strong>
+            <span style="display:block;font-size:.88rem;margin-top:5px;">اضغط لعرض التمرينين وإرسال الحلول</span>
+          </button>
+          <div id="revisionDetails-${esc(revision.id)}" hidden style="padding:12px;">${exerciseHtml}</div>
+        </article>`);
+    }
+    const publishedRevisionsHtml = `
+      <div class="profile-result" style="margin:12px 0;border:2px solid #0f766e;">
+        <button id="profileStartRevisionBtn" class="primary start-button" type="button" style="width:100%;background:#0f766e;">ابدأ المراجعة للاختبار ←</button>
+        <div id="profileRevisionChoices" hidden style="margin-top:12px;">
+          ${revisionCards.length
+            ? '<p class="muted small">اختر المراجعة التي تريد إنجازها. يمكنك إرسال أو تحديث حل كل تمرين بصورة مستقلة.</p>' + revisionCards.join("")
+            : '<p class="muted">لا توجد مراجعات منشورة حالياً.</p>'}
+        </div>
+        <p id="revisionSubmitStatus" class="muted small" aria-live="polite"></p>
+      </div>`;
+
     const classSnap = await getDocs(query(
       collection(db, "publicRankings"),
       where("studentClass", "==", studentClass)
@@ -638,6 +702,7 @@ async function openStudentProfile() {
       ${announcementsHtml}
       <h3>📚 الوظائف</h3>
       ${publishedHtml}
+      ${publishedRevisionsHtml}
       <h3>📖 سجل الوظائف المنجزة</h3>
       ${resultHtml}
       <div id="profileExamNotice" class="notice hidden" role="alert" aria-live="polite" style="margin:16px 0;"></div>
@@ -708,6 +773,63 @@ watchHomeAnnouncements();
         $("profileStartExamBtn").textContent = choices.hidden ? "ابدأ الوظيفة ←" : "اختر الوظيفة المناسبة ↑";
       }
     };
+
+    if ($("profileStartRevisionBtn")) $("profileStartRevisionBtn").onclick = () => {
+      const choices = $("profileRevisionChoices");
+      if (choices) {
+        choices.hidden = !choices.hidden;
+        $("profileStartRevisionBtn").textContent = choices.hidden
+          ? "ابدأ المراجعة للاختبار ←"
+          : "اختر المراجعة المناسبة ↑";
+      }
+    };
+
+    document.querySelectorAll("[data-open-revision]").forEach(button => {
+      button.onclick = () => {
+        const details = $("revisionDetails-" + button.dataset.openRevision);
+        if (details) details.hidden = !details.hidden;
+      };
+    });
+
+    document.querySelectorAll("[data-submit-revision-answer]").forEach(button => {
+      button.onclick = async () => {
+        const revisionId = button.dataset.revisionId;
+        const exerciseNumber = Number(button.dataset.exercise);
+        const fileInput = $("revisionAnswerFile-" + revisionId + "-" + exerciseNumber);
+        const status = $("revisionSubmitStatus");
+        const file = fileInput?.files?.[0];
+        if (!file) {
+          status.textContent = "اختر صورة الحل أولاً.";
+          return;
+        }
+        button.disabled = true;
+        status.textContent = "جارٍ ضغط الصورة وحفظ الحل...";
+        try {
+          const imageData = await compressImage(file);
+          const submissionId = user.uid + "__" + revisionId;
+          await setDoc(doc(db, "examRevisionSubmissions", submissionId), {
+            studentUid: user.uid,
+            revisionId,
+            name,
+            studentClass,
+            updatedAt: serverTimestamp()
+          }, { merge: true });
+          await setDoc(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise" + exerciseNumber), {
+            studentUid: user.uid,
+            revisionId,
+            exerciseNumber,
+            imageData,
+            submittedAt: serverTimestamp()
+          });
+          status.textContent = "تم حفظ حل التمرين " + exerciseNumber + " بنجاح.";
+          await openStudentProfile();
+        } catch (error) {
+          console.error("Revision answer submission error:", error);
+          status.textContent = "تعذر حفظ الحل: " + (error.message || "حاول مجدداً.");
+          button.disabled = false;
+        }
+      };
+    });
     document.querySelectorAll("[data-start-test]").forEach(button => {
       button.onclick = async () => {
         const message = $("profileExamNotice");
