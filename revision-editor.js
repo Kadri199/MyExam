@@ -40,14 +40,16 @@ function renderRevisions() {
 async function loadRevisionForEdit(revisionId) {
   try {
     const item = revisions.find(revision => revision.id === revisionId);
-    if (!item || item.legacy) {
-      $("status").textContent = "هذه مراجعة قديمة محفوظة بالتنسيق السابق؛ لا يمكن تعديل صورها من هذه الشاشة.";
-      return;
+    if (!item) return;
+    let images;
+    if (item.legacy) {
+      images = Array.isArray(item.exercises) ? item.exercises : [];
+    } else {
+      const exerciseSnaps = await Promise.all([1,2].map(number =>
+        getDoc(doc(db, "examRevisions", revisionId, "exercises", "exercise" + number))
+      ));
+      images = exerciseSnaps.map(snap => snap.exists() ? snap.data().imageData : "");
     }
-    const exerciseSnaps = await Promise.all([1,2].map(number =>
-      getDoc(doc(db, "examRevisions", revisionId, "exercises", "exercise" + number))
-    ));
-    const images = exerciseSnaps.map(snap => snap.exists() ? snap.data().imageData : "");
     if (images.some(image => !image)) throw new Error("صور التمرينين غير مكتملة في قاعدة البيانات.");
     editingRevisionId = revisionId;
     $("revisionTitle").value = item.title || "";
@@ -75,8 +77,11 @@ async function deleteRevision(revisionId) {
       const legacySnap = await getDoc(legacyRef);
       if (legacySnap.exists()) {
         const data = legacySnap.data();
-        const next = { ...(data.revisions || []).filter(entry => entry.id !== revisionId) };
-        await setDoc(legacyRef, { ...data, revisions: next });
+        if (Array.isArray(data.revisions)) {
+          await setDoc(legacyRef, { ...data, revisions: data.revisions.filter(entry => entry.id !== revisionId) });
+        } else {
+          await setDoc(legacyRef, { ...data, published: false });
+        }
       }
     } else {
       const answerDocs = await getDocs(collection(db, "examRevisionSubmissions"));
@@ -178,7 +183,7 @@ onAuthStateChanged(auth, async user => {
             : []);
       for (const item of oldItems) {
         if (item?.id && item.published !== false && !revisions.some(existing => existing.id === item.id)) {
-          revisions.push({ id: item.id, title: item.title, published: true, legacy: true });
+          revisions.push({ ...item, id: item.id, title: item.title, published: true, legacy: true });
         }
       }
     }
@@ -197,14 +202,29 @@ $("saveRevision").onclick = async () => {
     const title = $("revisionTitle").value.trim() || ("مراجعة الاختبار " + (revisions.length + 1));
     if (newExercises.some(image => !image)) throw new Error("أضف صور التمرينين أو اترك الصور الأصلية كما هي أثناء التعديل.");
     if (editingRevisionId) {
-      const batch = writeBatch(db);
-      batch.set(doc(db, "examRevisions", editingRevisionId), { title, published: true, updatedAt: Date.now() }, { merge: true });
-      for (let n=1;n<=2;n++) batch.set(doc(db, "examRevisions", editingRevisionId, "exercises", "exercise"+n), {
-        exerciseNumber:n, imageData:newExercises[n-1], updatedAt:Date.now()
-      });
-      await batch.commit();
+      const editingItem = revisions.find(item => item.id === editingRevisionId);
+      if (editingItem?.legacy) {
+        const legacyRef = doc(db, "settings", "examRevision");
+        const legacySnap = await getDoc(legacyRef);
+        if (!legacySnap.exists()) throw new Error("لم تعد المراجعة القديمة موجودة.");
+        const data = legacySnap.data();
+        if (Array.isArray(data.revisions)) {
+          const next = data.revisions.map(item => item.id === editingRevisionId
+            ? { ...item, title, exercises: newExercises, published: true } : item);
+          await setDoc(legacyRef, { ...data, revisions: next });
+        } else {
+          await setDoc(legacyRef, { ...data, title, exercises: newExercises, published: true });
+        }
+      } else {
+        const batch = writeBatch(db);
+        batch.set(doc(db, "examRevisions", editingRevisionId), { title, published: true, updatedAt: Date.now() }, { merge: true });
+        for (let n=1;n<=2;n++) batch.set(doc(db, "examRevisions", editingRevisionId, "exercises", "exercise"+n), {
+          exerciseNumber:n, imageData:newExercises[n-1], updatedAt:Date.now()
+        });
+        await batch.commit();
+      }
       const index = revisions.findIndex(item => item.id === editingRevisionId);
-      if (index >= 0) revisions[index] = { ...revisions[index], title, published:true };
+      if (index >= 0) revisions[index] = { ...revisions[index], title, exercises: editingItem?.legacy ? newExercises : revisions[index].exercises, published:true };
       resetRevisionForm();
       renderRevisions();
       $("status").textContent = "تم حفظ تعديلات المراجعة بنجاح.";
