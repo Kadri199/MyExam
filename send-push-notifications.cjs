@@ -163,6 +163,12 @@ async function main() {
     targetDevices = [...new Map(targetDevices
       .filter(device => typeof device.token === "string" && device.token.length > 20)
       .map(device => [device.token, device])).values()];
+    // No audience means no send attempt: skip creating an empty pushReports entry.
+    // Keep the event's sent-at marker unset so it can be retried if a teacher device is later registered.
+    if (targetDevices.length === 0) {
+      console.log(tag + ": no target devices; skipping push report.");
+      return 0;
+    }
     let success = 0;
     let failure = 0;
     const invalidRefs = [];
