@@ -926,18 +926,50 @@ async function loadStudentPins() {
     return;
   }
 
-  // Download counts are supplementary. If their rules deny access, still
-  // render the pupil list and show zero stars rather than failing the panel.
+  // Award a star only when a pupil has opened every current photo in
+  // at least one bank. Banks use the same title + trimester grouping as the gallery.
   studentBankDownloadCounts = {};
   try {
-    const downloadsSnap = await getDocs(collection(db, "examBankDownloads"));
+    const [downloadsSnap, bankPhotosSnap] = await Promise.all([
+      getDocs(collection(db, "examBankDownloads")),
+      getDocs(collection(db, "examBank"))
+    ]);
+    const bankKeyForPhoto = photo => {
+      const title = String(photo.title || "فرض أو اختبار").trim().toLocaleLowerCase("ar");
+      const source = String(photo.trimester || "") + "|" + title;
+      let hash = 2166136261;
+      for (let i = 0; i < source.length; i++) {
+        hash ^= source.charCodeAt(i);
+        hash = Math.imul(hash, 16777619);
+      }
+      return String(photo.trimester || "term1") + "_" + (hash >>> 0).toString(36);
+    };
+    const bankPhotoIds = {};
+    bankPhotosSnap.docs.forEach(photoDoc => {
+      const key = bankKeyForPhoto(photoDoc.data());
+      if (!bankPhotoIds[key]) bankPhotoIds[key] = new Set();
+      bankPhotoIds[key].add(photoDoc.id);
+    });
+    const openedByPupil = {};
     downloadsSnap.docs.forEach(downloadDoc => {
       const record = downloadDoc.data();
-      if (!record.studentUid || !record.bankKey) return;
-      studentBankDownloadCounts[record.studentUid] = (studentBankDownloadCounts[record.studentUid] || 0) + 1;
+      if (!record.studentUid || !record.bankKey || !record.photoId) return;
+      const currentPhotos = bankPhotoIds[record.bankKey];
+      if (!currentPhotos?.has(record.photoId)) return;
+      if (!openedByPupil[record.studentUid]) openedByPupil[record.studentUid] = {};
+      if (!openedByPupil[record.studentUid][record.bankKey]) {
+        openedByPupil[record.studentUid][record.bankKey] = new Set();
+      }
+      openedByPupil[record.studentUid][record.bankKey].add(record.photoId);
+    });
+    Object.entries(openedByPupil).forEach(([uid, banks]) => {
+      const completedBank = Object.entries(banks).some(([bankKey, openedIds]) =>
+        bankPhotoIds[bankKey]?.size > 0 && openedIds.size >= bankPhotoIds[bankKey].size
+      );
+      if (completedBank) studentBankDownloadCounts[uid] = 1;
     });
   } catch (error) {
-    console.warn("Exam-bank download statistics unavailable; pupil accounts will still be shown:", error);
+    console.warn("Exam-bank completion statistics unavailable; pupil accounts will still be shown:", error);
   }
   renderStudentPins();
 }
