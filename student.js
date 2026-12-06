@@ -690,31 +690,42 @@ async function openStudentProfile() {
 
     const registerStudentPush = async (silent = false) => {
       pushButton.disabled = true;
-      if (!silent) pushStatus.textContent = "جارٍ تسجيل جهازك...";
+      if (!silent) pushStatus.textContent = "جارٍ طلب الإذن وتسجيل جهازك...";
       try {
         const { enableKadriNotifications } = await import("./push-client.js");
         await enableKadriNotifications("student");
-        pushPanel.hidden = true;
+        pushStatus.textContent = "✓ الإشعارات مفعّلة ومسجّلة لهذا الحساب على هذا الجهاز.";
+        pushStatus.style.color = "#15803d";
+        pushButton.textContent = "الإشعارات مفعّلة";
+        pushButton.disabled = true;
       } catch (error) {
         console.error("Student push setup error:", error);
         pushStatus.textContent = error.message || "تعذر تفعيل الإشعارات. حاول مجدداً.";
-        pushButton.textContent = "إعادة المحاولة";
+        pushStatus.style.color = "#b91c1c";
+        pushButton.textContent = "تفعيل الإشعارات مجدداً";
         pushButton.disabled = false;
       }
     };
 
     pushButton.onclick = () => registerStudentPush(false);
 
-    // If this device already allows notifications, register its token quietly
-    // for the signed-in pupil and hide the activation panel after success.
+    // Re-register this account's token when permission was granted previously.
+    // Keep the activation button visible when permission is not granted.
     (async () => {
       try {
         const { hasKadriNotificationPermission } = await import("./push-client.js");
         if (await hasKadriNotificationPermission()) {
           await registerStudentPush(true);
+        } else {
+          pushStatus.textContent = "الإشعارات غير مفعّلة على هذا الجهاز.";
+          pushStatus.style.color = "#64748b";
+          pushButton.textContent = "تفعيل الإشعارات";
+          pushButton.disabled = false;
         }
       } catch (error) {
         console.warn("Could not check existing notification permission:", error);
+        pushStatus.textContent = "تعذر التحقق من حالة الإشعارات. يمكنك محاولة تفعيلها.";
+        pushButton.disabled = false;
       }
     })();
 
