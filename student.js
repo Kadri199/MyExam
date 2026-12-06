@@ -526,9 +526,7 @@ async function openStudentProfile() {
       console.error("Exam revisions loading error:", revisionError);
     }
 
-    const revisionCards = [];
-    const revisionHistoryItems = [];
-    for (const revision of revisionEntries) {
+    const revisionResults = await Promise.all(revisionEntries.map(async revision => {
       const submissionId = user.uid + "__" + revision.id;
       const [submissionSnap, ...answerSnaps] = await Promise.all([
         getDoc(doc(db, "examRevisionSubmissions", submissionId)),
@@ -537,38 +535,26 @@ async function openStudentProfile() {
       const submissionData = submissionSnap.exists() ? submissionSnap.data() : {};
       const answerData = answerSnaps.map(snap => snap.exists() ? snap.data() : null);
       const alreadySubmitted = submissionData.status === "submitted" || answerData.every(answer => answer?.imageData);
-      if (alreadySubmitted) {
-        revisionHistoryItems.push({
-          id: submissionId, isRevision: true,
-          title: revision.title || "مراجعة الاختبار",
-          revisionMark: submissionData.revisionMark,
-          createdAt: submissionData.updatedAt || answerData[1]?.submittedAt || answerData[0]?.submittedAt
-        });
-      }
-      revisionCards.push(`
+      const historyItem = alreadySubmitted ? {
+        id: submissionId, isRevision: true,
+        title: revision.title || "مراجعة الاختبار",
+        revisionMark: submissionData.revisionMark,
+        createdAt: submissionData.updatedAt || answerData[1]?.submittedAt || answerData[0]?.submittedAt
+      } : null;
+      const card = `
         <article style="border:1px solid #cbd5e1;border-radius:12px;margin:10px 0;overflow:hidden;">
           <div style="padding:14px;background:#eff6ff;color:#1e3a8a;">
             <strong>${esc(revision.title || "مراجعة الاختبار")}</strong>
             <p style="font-size:.88rem;margin:6px 0 0;">${alreadySubmitted ? "✓ تم إرسال التمرينين معاً — بانتظار التصحيح أو ظهور العلامة." : "تمرين واحد في كل خطوة. أرسل الحلين معاً في النهاية."}</p>
             ${alreadySubmitted ? "" : `<button type="button" data-open-revision="${esc(revision.id)}" style="width:100%;margin-top:10px;">ابدأ المراجعة</button>`}
           </div>
-          <div id="revisionDetails-${esc(revision.id)}" hidden style="padding:12px;">
-            <div id="revisionStep1-${esc(revision.id)}">
-              <h4 style="margin:0 0 10px;">التمرين 1 من 2</h4>
-              <label for="revisionAnswerFile-${esc(revision.id)}-1">أرفق صورة حل التمرين الأول</label>
-              <input id="revisionAnswerFile-${esc(revision.id)}-1" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
-              <button type="button" class="primary" data-next-revision="${esc(revision.id)}" style="width:100%;">التالي ←</button>
-            </div>
-            <div id="revisionStep2-${esc(revision.id)}" hidden>
-              <h4 style="margin:0 0 10px;">التمرين 2 من 2</h4>
-              <label for="revisionAnswerFile-${esc(revision.id)}-2">أرفق صورة حل التمرين الثاني</label>
-              <input id="revisionAnswerFile-${esc(revision.id)}-2" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
-              <button type="button" class="secondary" data-back-revision="${esc(revision.id)}" style="width:48%;">→ السابق</button>
-              <button type="button" class="primary" data-submit-revision="${esc(revision.id)}" style="width:48%;">إرسال الحلين ✓</button>
-            </div>
-          </div>
-        </article>`);
-    }
+        </article>`;
+      return { card, historyItem };
+    }));
+    const revisionCards = revisionResults.map(item => item.card);
+    const revisionHistoryItems = revisionResults
+      .map(item => item.historyItem)
+      .filter(Boolean);
     const publishedRevisionsHtml = `
       <div class="profile-result" style="margin:12px 0;border:2px solid #0f766e;">
         <button id="profileStartRevisionBtn" class="primary start-button" type="button" style="width:100%;background:#0f766e;">ابدأ المراجعة للاختبار ←</button>
