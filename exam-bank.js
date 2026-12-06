@@ -42,8 +42,8 @@ function ensureBankImagePreview() {
       <strong style="font-size:14px;">معاينة الصورة</strong>
       <button type="button" data-preview-close style="border:0;border-radius:8px;padding:9px 13px;background:#fff;color:#173b67;font-weight:800;">رجوع ✕</button>
     </div>
-    <div data-image-viewport style="flex:1 1 auto;min-height:0;width:100%;overflow:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:4px;background:#07111f;overscroll-behavior:contain;touch-action:none;direction:ltr;">
-      <img data-preview-image alt="صورة التمرين" draggable="false" style="display:block;flex:none;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;">
+    <div data-image-viewport style="flex:1 1 auto;min-height:0;width:100%;overflow:hidden;display:block;position:relative;box-sizing:border-box;padding:0;background:#07111f;overscroll-behavior:contain;touch-action:none;direction:ltr;">
+      <img data-preview-image alt="صورة التمرين" draggable="false" style="display:block;position:absolute;top:0;left:0;flex:none;width:auto;height:auto;max-width:none;max-height:none;object-fit:fill;user-select:none;-webkit-user-drag:none;touch-action:none;">
     </div>
     <div style="flex:0 0 auto;padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;background:#10243d;color:#dbeafe;font-size:12px;">
       قرّب إصبعين من بعضهما أو أبعدهما للتكبير والتصغير، واسحب الصورة لتحريكها
