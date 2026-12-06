@@ -984,7 +984,7 @@ function renderStudentPins() {
   $("studentPinsBody").innerHTML = filtered.length
     ? filtered.map(p => `
         <tr>
-          <td>${esc(p.name || "—")}${studentBankDownloadCounts[p.id] > 0 ? '<strong title="فتح صورة واحدة على الأقل من بنك الفروض" style="color:#2563eb;margin-inline-start:5px;">*</strong>' : ""}</td>
+          <td>${esc(p.name || "—")}${studentBankDownloadCounts[p.id] > 0 ? '<strong title="فتح جميع صور بنك الفروض" style="color:#2563eb;margin-inline-start:5px;">*</strong>' : ""}</td>
           <td>${esc(String(p.studentClass || "").replace("Class ", "1م"))}</td>
           <td><strong style="direction:ltr;display:inline-block;">${p.pin ? esc(p.pin) : "غير متوفر — حساب قديم"}</strong></td>
           <td><button type="button" class="danger account-delete-btn" data-delete-student="${esc(p.id)}" title="حذف الحساب" aria-label="حذف حساب ${esc(p.name || "التلميذ")}">🗑️</button></td>
