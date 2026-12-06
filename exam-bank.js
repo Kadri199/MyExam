@@ -160,19 +160,20 @@ function renderPublicGallery() {
     return;
   }
 
-  // New uploads share one groupId; older uploads remain as individual exam cards.
+  // Group every photo by its exam title within the selected trimester,
+  // including older uploads that were added in separate batches.
   const groups = new Map();
   photos.forEach(photo => {
-    const key = photo.groupId || photo.id;
-    if (!groups.has(key)) groups.set(key, []);
-    groups.get(key).push(photo);
+    const titleKey = String(photo.title || "فرض أو اختبار").trim().toLocaleLowerCase("ar");
+    if (!groups.has(titleKey)) groups.set(titleKey, []);
+    groups.get(titleKey).push(photo);
   });
 
-  gallery.innerHTML = Array.from(groups.entries()).map(([groupId, groupPhotos]) => {
+  gallery.innerHTML = Array.from(groups.entries()).map(([titleKey, groupPhotos], groupIndex) => {
     const first = groupPhotos[0];
     const safeTitle = escapeHtml(first.title || "فرض أو اختبار");
-    const safeDate = escapeHtml(formatDate(first.groupCreatedAt || first.createdAt));
-    const safeGroupId = escapeHtml(groupId);
+    const safeDate = escapeHtml(formatDate(groupPhotos[0].groupCreatedAt || groupPhotos[0].createdAt));
+    const safeGroupId = "exam-title-" + groupIndex;
     const count = groupPhotos.length;
     const images = groupPhotos.map((photo, index) => {
       const safeFile = escapeHtml((photo.fileName || (first.title || "exam") + "-" + (index + 1))
@@ -188,10 +189,9 @@ function renderPublicGallery() {
       '<button type="button" data-exam-group="' + safeGroupId + '" aria-expanded="false" ' +
       'style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:right;background:#f3f7fd;color:#173b67;padding:14px;border-radius:10px;">' +
       '<span><strong>' + safeTitle + '</strong><small style="display:block;color:#718096;font-weight:400;margin-top:3px;">' +
-      count + ' صورة' + (safeDate ? ' • ' + safeDate : '') + '</small></span><span data-group-arrow>＋</span></button>' +
+      count + ' صورة' + (safeDate ? ' • أحدث إضافة: ' + safeDate : '') + '</small></span><span data-group-arrow>＋</span></button>' +
       '<div data-group-content hidden style="padding:4px 8px 0;">' + images + '</div></article>';
   }).join("");
-
   // Open a screen-fitted preview; save through native Share on Android and Blob download on web.
   gallery.querySelectorAll("[data-bank-download]").forEach(button => {
     button.addEventListener("click", () => openBankImagePreview(button.dataset.bankDownload, button.dataset.bankFilename));
