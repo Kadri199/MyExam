@@ -520,12 +520,26 @@ async function openStudentProfile() {
     }
 
     const revisionCards = [];
+    const revisionHistoryItems = [];
     for (const revision of revisionEntries) {
       const submissionId = user.uid + "__" + revision.id;
-      const answerSnaps = await Promise.all([1, 2].map(number =>
-        getDoc(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise" + number))
-      ));
+      const [submissionSnap, ...answerSnaps] = await Promise.all([
+        getDoc(doc(db, "examRevisionSubmissions", submissionId)),
+        ...[1, 2].map(number => getDoc(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise" + number)))
+      ]);
+      const submissionData = submissionSnap.exists() ? submissionSnap.data() : {};
       const answerData = answerSnaps.map(snap => snap.exists() ? snap.data() : null);
+      if (answerData.every(answer => answer?.imageData)) {
+        revisionHistoryItems.push({
+          id: submissionId,
+          isRevision: true,
+          title: revision.title || "مراجعة الاختبار",
+          exercise1Mark: submissionData.exercise1Mark,
+          exercise2Mark: submissionData.exercise2Mark,
+          revisionMark: submissionData.revisionMark,
+          createdAt: submissionData.updatedAt || answerData[1]?.submittedAt || answerData[0]?.submittedAt
+        });
+      }
       const exerciseHtml = [1, 2].map(number => {
         const answer = answerData[number - 1];
         return `
@@ -569,33 +583,44 @@ async function openStudentProfile() {
     if (ownResult.exists() && !historyItems.some(item => item.id === ownResult.id)) {
       historyItems.push({ id: ownResult.id, ...ownResult.data() });
     }
-    completed = historyItems.length;
-    const finalMarks = historyItems.map(getFinalScore).filter(value => value !== null);
+    const allHistoryItems = [
+      ...historyItems.map(item => ({ ...item, isRevision: false })),
+      ...revisionHistoryItems
+    ];
+    completed = allHistoryItems.length;
+    const finalMarks = allHistoryItems.map(item => item.isRevision
+      ? (item.revisionMark == null ? null : Number(item.revisionMark))
+      : getFinalScore(item)).filter(value => value !== null && Number.isFinite(value));
     bestMark = finalMarks.length
       ? Math.max(...finalMarks).toFixed(2) + " / 20"
-      : (historyItems.length ? "بانتظار تصحيح السؤال التطبيقي" : "—");
-    historyItems.sort((a, b) => {
+      : (allHistoryItems.length ? "بانتظار التصحيح" : "—");
+    allHistoryItems.sort((a, b) => {
       const time = value => value?.toMillis?.() ?? (value?.seconds ? value.seconds * 1000 : 0);
       return time(b.createdAt) - time(a.createdAt);
     });
-    resultHtml = historyItems.length ? `
+    resultHtml = allHistoryItems.length ? `
       <div class="profile-result" style="overflow-x:auto;">
         <table style="width:100%;border-collapse:collapse;text-align:right;">
           <thead><tr style="background:#f1f5f9;">
-            <th style="padding:9px;">الوظيفة</th>
-            <th style="padding:9px;text-align:center;">الاختيار /16</th>
-            <th style="padding:9px;text-align:center;">النهائية /20</th>
+            <th style="padding:9px;">الإنجاز</th>
+            <th style="padding:9px;text-align:center;">العلامة</th>
           </tr></thead>
-          <tbody>${historyItems.map(item => {
+          <tbody>${allHistoryItems.map(item => {
+            if (item.isRevision) {
+              const marked = item.revisionMark != null;
+              return `<tr>
+                <td style="padding:9px;">مراجعة الاختبار: ${esc(item.title)}</td>
+                <td style="padding:9px;text-align:center;direction:ltr;">${marked ? Number(item.revisionMark).toFixed(2) + " /20" : "بانتظار التصحيح"}</td>
+              </tr>`;
+            }
             const final = getFinalScore(item);
             return `<tr>
               <td style="padding:9px;">${esc(item.testName || item.testId || "وظيفة")}</td>
-              <td style="padding:9px;text-align:center;direction:ltr;">${Number(item.score || 0)} /16</td>
               <td style="padding:9px;text-align:center;direction:ltr;">${final === null ? "بانتظار التصحيح" : final.toFixed(2) + " /20"}</td>
             </tr>`;
           }).join("")}</tbody>
         </table>
-      </div>` : '<p class="muted">لم تنجز أي وظيفة بعد.</p>';
+      </div>` : '<p class="muted">لم تنجز أي وظيفة أو مراجعة بعد.</p>';
 
     let classmates = [];
     let classRankingHtml = "";
@@ -717,7 +742,7 @@ async function openStudentProfile() {
       <h3>📚 الوظائف</h3>
       ${publishedHtml}
       ${publishedRevisionsHtml}
-      <h3>📖 سجل الوظائف المنجزة</h3>
+      <h3>📖 سجل الوظائف والمراجعات المنجزة</h3>
       ${resultHtml}
       <div id="profileExamNotice" class="notice hidden" role="alert" aria-live="polite" style="margin:16px 0;"></div>
       ${classRankingHtml}
