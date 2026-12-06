@@ -36,17 +36,42 @@ function ensureBankImagePreview() {
   if (bankImagePreview) return bankImagePreview;
   const overlay = document.createElement("div");
   overlay.id = "bankImagePreview";
-  overlay.style.cssText = "position:fixed;inset:0;z-index:10000;background:rgba(5,15,30,.96);display:none;flex-direction:column;align-items:center;justify-content:center;padding:12px;box-sizing:border-box;";
+  overlay.style.cssText = "position:fixed;inset:0;z-index:10000;background:#07111f;display:none;flex-direction:column;padding:0;box-sizing:border-box;overflow:hidden;";
   overlay.innerHTML = `
-    <div style="width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#fff;">
-      <strong style="font-size:15px;">معاينة الصورة</strong>
-      <button type="button" data-preview-close style="border:0;border-radius:9px;padding:9px 14px;background:#fff;color:#173b67;font-weight:800;">رجوع إلى بنك الصور ←</button>
+    <div style="flex:0 0 auto;min-height:52px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;box-sizing:border-box;background:#10243d;color:#fff;">
+      <strong style="font-size:14px;">معاينة الصورة</strong>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <button type="button" data-zoom-out aria-label="تصغير" style="border:0;border-radius:8px;width:38px;height:36px;background:#294766;color:#fff;font-size:22px;font-weight:800;">−</button>
+        <button type="button" data-zoom-reset style="border:0;border-radius:8px;padding:8px 10px;background:#294766;color:#fff;font-weight:700;">ملاءمة</button>
+        <button type="button" data-zoom-in aria-label="تكبير" style="border:0;border-radius:8px;width:38px;height:36px;background:#294766;color:#fff;font-size:22px;font-weight:800;">＋</button>
+        <button type="button" data-preview-close style="border:0;border-radius:8px;padding:9px 11px;background:#fff;color:#173b67;font-weight:800;">رجوع ✕</button>
+      </div>
     </div>
-    <img data-preview-image alt="صورة من بنك الفروض — اضغط مطولاً لحفظها" style="display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 150px);object-fit:contain;background:#fff;border-radius:8px;touch-action:pan-y;">
-    <button type="button" data-preview-save style="margin-top:12px;border:0;border-radius:10px;padding:12px 20px;background:#2563eb;color:#fff;font-weight:800;font-size:15px;">⬇ حفظ / مشاركة الصورة</button>
-    <p data-preview-status style="margin:8px 0 0;color:#e2e8f0;font-size:12px;text-align:center;"></p>
+    <div data-image-viewport style="flex:1 1 auto;min-height:0;width:100%;overflow:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:4px;background:#07111f;overscroll-behavior:contain;">
+      <img data-preview-image alt="صورة التمرين" draggable="false" style="display:block;flex:none;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;">
+    </div>
+    <div style="flex:0 0 auto;padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;background:#10243d;color:#dbeafe;font-size:12px;">
+      كبّر الصورة بالأزرار لقراءة التفاصيل، ويمكنك تحريكها عند التكبير
+    </div>
   `;
   document.body.appendChild(overlay);
+  const viewport = overlay.querySelector("[data-image-viewport]");
+  const image = overlay.querySelector("[data-preview-image]");
+  let zoom = 1;
+  const applyZoom = () => {
+    if (!image.naturalWidth || !viewport.clientWidth || !viewport.clientHeight) return;
+    const fit = Math.min(viewport.clientWidth / image.naturalWidth, viewport.clientHeight / image.naturalHeight);
+    const scale = fit * zoom;
+    image.style.maxWidth = "none";
+    image.style.maxHeight = "none";
+    image.style.width = Math.round(image.naturalWidth * scale) + "px";
+    image.style.height = Math.round(image.naturalHeight * scale) + "px";
+    image.style.margin = "auto";
+  };
+  const resetZoom = () => { zoom = 1; viewport.scrollTop = 0; viewport.scrollLeft = 0; applyZoom(); };
+  overlay.querySelector("[data-zoom-in]").addEventListener("click", () => { zoom = Math.min(zoom * 1.35, 5); applyZoom(); });
+  overlay.querySelector("[data-zoom-out]").addEventListener("click", () => { zoom = Math.max(zoom / 1.35, 1); applyZoom(); });
+  overlay.querySelector("[data-zoom-reset]").addEventListener("click", resetZoom);
   overlay.querySelector("[data-preview-close]").addEventListener("click", () => {
     if (overlay.dataset.historyOpen === "true") history.back();
     else closeBankImagePreview();
@@ -60,6 +85,9 @@ function ensureBankImagePreview() {
   window.addEventListener("popstate", () => {
     if (bankImagePreview?.style.display === "flex") closeBankImagePreview();
   });
+  window.addEventListener("resize", applyZoom);
+  image.addEventListener("load", resetZoom);
+  overlay._resetZoom = resetZoom;
   bankImagePreview = overlay;
   return overlay;
 }
@@ -73,14 +101,19 @@ function openBankImagePreview(photoId, filename) {
   const overlay = ensureBankImagePreview();
   overlay.dataset.photoId = photoId;
   overlay.dataset.filename = filename || "exam-image.jpg";
-  overlay.querySelector("[data-preview-image]").src = photo.imageData;
-  overlay.querySelector("[data-preview-status]").textContent = "اضغط مطولاً على الصورة لحفظها، أو استخدم زر المشاركة.";
+  const image = overlay.querySelector("[data-preview-image]");
+  image.src = photo.imageData;
   overlay.style.display = "flex";
+  overlay._resetZoom?.();
   if (overlay.dataset.historyOpen !== "true") {
     history.pushState({ bankImagePreview: true }, "");
     overlay.dataset.historyOpen = "true";
   }
-  overlay.querySelector("[data-preview-save]").onclick = () => saveBankImage(photoId, overlay.dataset.filename, overlay);
+  try {
+    recordExamBankDownload(photo).catch(error => console.warn("Exam-bank download tracking failed:", error));
+  } catch (error) {
+    console.warn("Exam-bank download tracking failed:", error);
+  }
 }
 
 function getExamBankKey(photo) {
