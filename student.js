@@ -433,6 +433,15 @@ async function openStudentProfile() {
     name = profile.name || name;
     studentClass = profile.studentClass || studentClass;
 
+    // Show the pupil's identity immediately while the detailed sections load.
+    $("studentProfileContent").innerHTML = `
+      <div class="profile-grid">
+        <div class="profile-item"><span>الاسم واللقب</span><strong>${esc(name)}</strong></div>
+        <div class="profile-item"><span>القسم</span><strong>${esc(studentClass.replace("Class ", "1م"))}</strong></div>
+      </div>
+      <p class="muted" aria-live="polite">جارٍ تحميل الوظائف والمراجعات وسجل النتائج...</p>
+    `;
+
     const [metaSnap, announcementsSnap] = await Promise.all([
       getDoc(doc(db, "settings", "exams")),
       getDocs(collection(db, "announcements")).catch(error => {
@@ -569,11 +578,13 @@ async function openStudentProfile() {
     // Load this pupil's complete Wazifa history directly by UID. Filtering
     // only by studentClass could hide older ranking records when their class
     // field is missing or differs from the current profile.
-    const [classSnap, personalRankingsSnap, personalSubmissionsSnap, legacyOwnRankingSnap] = await Promise.all([
-      getDocs(query(
-        collection(db, "publicRankings"),
-        where("studentClass", "==", studentClass)
-      )),
+    // Read this pupil's records only. Also check known test document IDs
+    // directly so older records without studentUid remain visible.
+    const knownRankingIds = [...new Set([
+      ...testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id),
+      user.uid
+    ])];
+    const [personalRankingsSnap, personalSubmissionsSnap, knownRankingSnaps] = await Promise.all([
       getDocs(query(
         collection(db, "publicRankings"),
         where("studentUid", "==", user.uid)
@@ -582,7 +593,7 @@ async function openStudentProfile() {
         collection(db, "submissions"),
         where("studentUid", "==", user.uid)
       )),
-      getDoc(doc(db, "publicRankings", user.uid))
+      Promise.all(knownRankingIds.map(id => getDoc(doc(db, "publicRankings", id))))
     ]);
     const historyById = new Map();
     // Use the teacher-corrected submission records as the primary source of
@@ -591,18 +602,14 @@ async function openStudentProfile() {
       const data = submissionDoc.data();
       historyById.set(submissionDoc.id, { id: submissionDoc.id, ...data });
     }
-    for (const rankingDoc of [...classSnap.docs, ...personalRankingsSnap.docs]) {
+    for (const rankingDoc of [
+      ...personalRankingsSnap.docs,
+      ...knownRankingSnaps.filter(snap => snap.exists())
+    ]) {
       const data = rankingDoc.data();
-      if ((data.studentUid === user.uid || rankingDoc.id === user.uid ||
-          rankingDoc.id.startsWith(user.uid + "__")) && !historyById.has(rankingDoc.id)) {
+      if (!historyById.has(rankingDoc.id)) {
         historyById.set(rankingDoc.id, { id: rankingDoc.id, ...data });
       }
-    }
-    if (legacyOwnRankingSnap.exists()) {
-      historyById.set(legacyOwnRankingSnap.id, {
-        id: legacyOwnRankingSnap.id,
-        ...legacyOwnRankingSnap.data()
-      });
     }
     if (ownResult.exists()) {
       historyById.set(ownResult.id, { id: ownResult.id, ...ownResult.data() });
