@@ -21,6 +21,7 @@ const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 
 let quiz, name = "", studentClass = "", page = 0;
+let activeRevisionDraft = null;
 let authMode = "login";
 let answers = {};
 let answerFile = null;
@@ -529,36 +530,39 @@ async function openStudentProfile() {
       ]);
       const submissionData = submissionSnap.exists() ? submissionSnap.data() : {};
       const answerData = answerSnaps.map(snap => snap.exists() ? snap.data() : null);
-      if (answerData.every(answer => answer?.imageData)) {
+      const alreadySubmitted = submissionData.status === "submitted" || answerData.every(answer => answer?.imageData);
+      if (alreadySubmitted) {
         revisionHistoryItems.push({
-          id: submissionId,
-          isRevision: true,
+          id: submissionId, isRevision: true,
           title: revision.title || "مراجعة الاختبار",
-          exercise1Mark: submissionData.exercise1Mark,
-          exercise2Mark: submissionData.exercise2Mark,
           revisionMark: submissionData.revisionMark,
           createdAt: submissionData.updatedAt || answerData[1]?.submittedAt || answerData[0]?.submittedAt
         });
       }
-      const exerciseHtml = [1, 2].map(number => {
-        const answer = answerData[number - 1];
-        return `
-          <div style="border:1px solid #dbeafe;border-radius:12px;padding:12px;margin:12px 0;background:#fff;">
-            <h4 style="margin:0 0 10px;">التمرين ${number}</h4>
-            <img src="${esc(revision.exercises[number - 1])}" alt="صورة التمرين ${number}" style="display:block;width:100%;max-width:760px;height:auto;margin:8px auto;border-radius:8px;border:1px solid #e5e7eb;">
-            ${answer?.imageData ? `<p style="color:#15803d;font-weight:600;">✓ تم إرسال حل هذا التمرين ${answer.submittedAt?.toDate ? "في " + esc(answer.submittedAt.toDate().toLocaleString("ar-DZ")) : ""}</p><img src="${esc(answer.imageData)}" alt="الحل المرسل" style="display:block;width:100%;max-width:620px;height:auto;margin:8px auto;border:1px solid #bbf7d0;border-radius:8px;">` : '<p class="muted small">لم ترسل الحل بعد.</p>'}
-            <label for="revisionAnswerFile-${esc(revision.id)}-${number}">صورة حل التمرين ${number}</label>
-            <input id="revisionAnswerFile-${esc(revision.id)}-${number}" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
-            <button type="button" class="secondary" data-submit-revision-answer data-revision-id="${esc(revision.id)}" data-exercise="${number}" style="width:100%;">${answer?.imageData ? "تحديث صورة الحل" : "إرسال حل التمرين " + number}</button>
-          </div>`;
-      }).join("");
       revisionCards.push(`
         <article style="border:1px solid #cbd5e1;border-radius:12px;margin:10px 0;overflow:hidden;">
-          <button type="button" data-open-revision="${esc(revision.id)}" style="display:block;width:100%;text-align:right;padding:14px;border:0;background:#eff6ff;color:#1e3a8a;font:inherit;cursor:pointer;">
+          <div style="padding:14px;background:#eff6ff;color:#1e3a8a;">
             <strong>${esc(revision.title || "مراجعة الاختبار")}</strong>
-            <span style="display:block;font-size:.88rem;margin-top:5px;">اضغط لعرض التمرينين وإرسال الحلول</span>
-          </button>
-          <div id="revisionDetails-${esc(revision.id)}" hidden style="padding:12px;">${exerciseHtml}</div>
+            <p style="font-size:.88rem;margin:6px 0 0;">${alreadySubmitted ? "✓ تم إرسال التمرينين معاً — بانتظار التصحيح أو ظهور العلامة." : "تمرين واحد في كل خطوة. أرسل الحلين معاً في النهاية."}</p>
+            ${alreadySubmitted ? "" : `<button type="button" data-open-revision="${esc(revision.id)}" style="width:100%;margin-top:10px;">ابدأ المراجعة</button>`}
+          </div>
+          <div id="revisionDetails-${esc(revision.id)}" hidden style="padding:12px;">
+            <div id="revisionStep1-${esc(revision.id)}">
+              <h4 style="margin:0 0 10px;">التمرين 1 من 2</h4>
+              <img src="${esc(revision.exercises[0])}" alt="صورة التمرين 1" style="display:block;width:100%;max-width:760px;height:auto;margin:8px auto;border-radius:8px;border:1px solid #e5e7eb;">
+              <label for="revisionAnswerFile-${esc(revision.id)}-1">أرفق صورة حل التمرين الأول</label>
+              <input id="revisionAnswerFile-${esc(revision.id)}-1" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
+              <button type="button" class="primary" data-next-revision="${esc(revision.id)}" style="width:100%;">التالي ←</button>
+            </div>
+            <div id="revisionStep2-${esc(revision.id)}" hidden>
+              <h4 style="margin:0 0 10px;">التمرين 2 من 2</h4>
+              <img src="${esc(revision.exercises[1])}" alt="صورة التمرين 2" style="display:block;width:100%;max-width:760px;height:auto;margin:8px auto;border-radius:8px;border:1px solid #e5e7eb;">
+              <label for="revisionAnswerFile-${esc(revision.id)}-2">أرفق صورة حل التمرين الثاني</label>
+              <input id="revisionAnswerFile-${esc(revision.id)}-2" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
+              <button type="button" class="secondary" data-back-revision="${esc(revision.id)}" style="width:48%;">→ السابق</button>
+              <button type="button" class="primary" data-submit-revision="${esc(revision.id)}" style="width:48%;">إرسال الحلين ✓</button>
+            </div>
+          </div>
         </article>`);
     }
     const publishedRevisionsHtml = `
@@ -566,7 +570,7 @@ async function openStudentProfile() {
         <button id="profileStartRevisionBtn" class="primary start-button" type="button" style="width:100%;background:#0f766e;">ابدأ المراجعة للاختبار ←</button>
         <div id="profileRevisionChoices" hidden style="margin-top:12px;">
           ${revisionCards.length
-            ? '<p class="muted small">اختر المراجعة التي تريد إنجازها. يمكنك إرسال أو تحديث حل كل تمرين بصورة مستقلة.</p>' + revisionCards.join("")
+            ? '<p class="muted small">اختر المراجعة، ثم أرسل حل التمرين الأول وبعده الثاني. لا يتم إرسال الحلين إلا معاً عند الضغط على «إرسال الحلين».</p>' + revisionCards.join("")
             : '<p class="muted">لا توجد مراجعات منشورة حالياً.</p>'}
         </div>
         <p id="revisionSubmitStatus" class="muted small" aria-live="polite"></p>
@@ -612,7 +616,7 @@ async function openStudentProfile() {
                 <td style="padding:9px;">مراجعة الاختبار: ${esc(item.title)}</td>
                 <td style="padding:9px;text-align:center;">
                   ${marked
-                    ? `<strong style="direction:ltr;display:block;">${Number(item.revisionMark).toFixed(2)} /20</strong><small class="muted" style="direction:rtl;display:block;">التمرين 1: ${Number(item.exercise1Mark).toFixed(2)} /10 — التمرين 2: ${Number(item.exercise2Mark).toFixed(2)} /10</small>`
+                    ? `<strong style="direction:ltr;display:block;">${Number(item.revisionMark).toFixed(2)} /20</strong>`
                     : "بانتظار التصحيح"}
                 </td>
               </tr>`;
@@ -755,46 +759,74 @@ watchHomeAnnouncements();
 
     document.querySelectorAll("[data-open-revision]").forEach(button => {
       button.onclick = () => {
-        const details = $("revisionDetails-" + button.dataset.openRevision);
-        if (details) details.hidden = !details.hidden;
+        const revisionId = button.dataset.openRevision;
+        activeRevisionDraft = { revisionId, exercise1Image: null };
+        $("revisionDetails-" + revisionId).hidden = false;
+        $("revisionStep1-" + revisionId).hidden = false;
+        $("revisionStep2-" + revisionId).hidden = true;
       };
     });
-
-    document.querySelectorAll("[data-submit-revision-answer]").forEach(button => {
+    document.querySelectorAll("[data-next-revision]").forEach(button => {
       button.onclick = async () => {
-        const revisionId = button.dataset.revisionId;
-        const exerciseNumber = Number(button.dataset.exercise);
-        const fileInput = $("revisionAnswerFile-" + revisionId + "-" + exerciseNumber);
+        const revisionId = button.dataset.nextRevision;
         const status = $("revisionSubmitStatus");
-        const file = fileInput?.files?.[0];
-        if (!file) {
-          status.textContent = "اختر صورة الحل أولاً.";
+        const file = $("revisionAnswerFile-" + revisionId + "-1")?.files?.[0];
+        if (!file) { status.textContent = "أرفق صورة حل التمرين الأول أولاً."; return; }
+        button.disabled = true;
+        status.textContent = "جارٍ تجهيز صورة التمرين الأول...";
+        try {
+          const image = await compressImage(file);
+          activeRevisionDraft = { revisionId, exercise1Image: image };
+          $("revisionStep1-" + revisionId).hidden = true;
+          $("revisionStep2-" + revisionId).hidden = false;
+          status.textContent = "تم تجهيز الحل الأول. انتقل الآن إلى التمرين الثاني.";
+        } catch (error) {
+          status.textContent = "تعذر تجهيز الصورة: " + (error.message || "حاول مجدداً.");
+        } finally { button.disabled = false; }
+      };
+    });
+    document.querySelectorAll("[data-back-revision]").forEach(button => {
+      button.onclick = () => {
+        const revisionId = button.dataset.backRevision;
+        $("revisionStep2-" + revisionId).hidden = true;
+        $("revisionStep1-" + revisionId).hidden = false;
+      };
+    });
+    document.querySelectorAll("[data-submit-revision]").forEach(button => {
+      button.onclick = async () => {
+        const revisionId = button.dataset.submitRevision;
+        const status = $("revisionSubmitStatus");
+        const file = $("revisionAnswerFile-" + revisionId + "-2")?.files?.[0];
+        if (!activeRevisionDraft || activeRevisionDraft.revisionId !== revisionId || !activeRevisionDraft.exercise1Image) {
+          status.textContent = "ابدأ من التمرين الأول واضغط «التالي» أولاً.";
           return;
         }
+        if (!file) { status.textContent = "أرفق صورة حل التمرين الثاني أولاً."; return; }
         button.disabled = true;
-        status.textContent = "جارٍ ضغط الصورة وحفظ الحل...";
+        status.textContent = "جارٍ تجهيز الحل الثاني وإرسال الحلين معاً...";
         try {
-          const imageData = await compressImage(file);
+          const exercise2Image = await compressImage(file);
           const submissionId = user.uid + "__" + revisionId;
-          await setDoc(doc(db, "examRevisionSubmissions", submissionId), {
-            studentUid: user.uid,
-            revisionId,
-            name,
-            studentClass,
-            updatedAt: serverTimestamp()
+          const batch = writeBatch(db);
+          batch.set(doc(db, "examRevisionSubmissions", submissionId), {
+            studentUid: user.uid, revisionId, name, studentClass,
+            status: "submitted", updatedAt: serverTimestamp()
           }, { merge: true });
-          await setDoc(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise" + exerciseNumber), {
-            studentUid: user.uid,
-            revisionId,
-            exerciseNumber,
-            imageData,
-            submittedAt: serverTimestamp()
+          batch.set(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise1"), {
+            studentUid: user.uid, revisionId, exerciseNumber: 1,
+            imageData: activeRevisionDraft.exercise1Image, submittedAt: serverTimestamp()
           });
-          status.textContent = "تم حفظ حل التمرين " + exerciseNumber + " بنجاح.";
+          batch.set(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise2"), {
+            studentUid: user.uid, revisionId, exerciseNumber: 2,
+            imageData: exercise2Image, submittedAt: serverTimestamp()
+          });
+          await batch.commit();
+          activeRevisionDraft = null;
+          status.textContent = "تم إرسال حلّي التمرينين بنجاح إلى الأستاذ.";
           await openStudentProfile();
         } catch (error) {
-          console.error("Revision answer submission error:", error);
-          status.textContent = "تعذر حفظ الحل: " + (error.message || "حاول مجدداً.");
+          console.error("Revision submission error:", error);
+          status.textContent = "تعذر إرسال الحلين: " + (error.message || "حاول مجدداً.");
           button.disabled = false;
         }
       };
