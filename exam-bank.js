@@ -38,26 +38,24 @@ function ensureBankImagePreview() {
   overlay.id = "bankImagePreview";
   overlay.style.cssText = "position:fixed;inset:0;z-index:10000;background:#07111f;display:none;flex-direction:column;padding:0;box-sizing:border-box;overflow:hidden;";
   overlay.innerHTML = `
-    <div style="flex:0 0 auto;min-height:52px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 10px;box-sizing:border-box;background:#10243d;color:#fff;">
+    <div style="flex:0 0 auto;min-height:52px;width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;box-sizing:border-box;background:#10243d;color:#fff;">
       <strong style="font-size:14px;">معاينة الصورة</strong>
-      <div style="display:flex;align-items:center;gap:6px;">
-        <button type="button" data-zoom-out aria-label="تصغير" style="border:0;border-radius:8px;width:38px;height:36px;background:#294766;color:#fff;font-size:22px;font-weight:800;">−</button>
-        <button type="button" data-zoom-reset style="border:0;border-radius:8px;padding:8px 10px;background:#294766;color:#fff;font-weight:700;">ملاءمة</button>
-        <button type="button" data-zoom-in aria-label="تكبير" style="border:0;border-radius:8px;width:38px;height:36px;background:#294766;color:#fff;font-size:22px;font-weight:800;">＋</button>
-        <button type="button" data-preview-close style="border:0;border-radius:8px;padding:9px 11px;background:#fff;color:#173b67;font-weight:800;">رجوع ✕</button>
-      </div>
+      <button type="button" data-preview-close style="border:0;border-radius:8px;padding:9px 13px;background:#fff;color:#173b67;font-weight:800;">رجوع ✕</button>
     </div>
-    <div data-image-viewport style="flex:1 1 auto;min-height:0;width:100%;overflow:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:4px;background:#07111f;overscroll-behavior:contain;">
+    <div data-image-viewport style="flex:1 1 auto;min-height:0;width:100%;overflow:auto;display:flex;align-items:center;justify-content:center;box-sizing:border-box;padding:4px;background:#07111f;overscroll-behavior:contain;touch-action:none;">
       <img data-preview-image alt="صورة التمرين" draggable="false" style="display:block;flex:none;width:auto;height:auto;max-width:100%;max-height:100%;object-fit:contain;user-select:none;-webkit-user-drag:none;">
     </div>
     <div style="flex:0 0 auto;padding:7px 10px calc(7px + env(safe-area-inset-bottom));text-align:center;background:#10243d;color:#dbeafe;font-size:12px;">
-      كبّر الصورة بالأزرار لقراءة التفاصيل، ويمكنك تحريكها عند التكبير
+      قرّب إصبعين من بعضهما أو أبعدهما للتكبير والتصغير، واسحب الصورة لتحريكها
     </div>
   `;
   document.body.appendChild(overlay);
   const viewport = overlay.querySelector("[data-image-viewport]");
   const image = overlay.querySelector("[data-preview-image]");
   let zoom = 1;
+  const pointers = new Map();
+  let lastPinchDistance = 0;
+  let lastPointer = null;
   const applyZoom = () => {
     if (!image.naturalWidth || !viewport.clientWidth || !viewport.clientHeight) return;
     const fit = Math.min(viewport.clientWidth / image.naturalWidth, viewport.clientHeight / image.naturalHeight);
@@ -68,10 +66,61 @@ function ensureBankImagePreview() {
     image.style.height = Math.round(image.naturalHeight * scale) + "px";
     image.style.margin = "auto";
   };
-  const resetZoom = () => { zoom = 1; viewport.scrollTop = 0; viewport.scrollLeft = 0; applyZoom(); };
-  overlay.querySelector("[data-zoom-in]").addEventListener("click", () => { zoom = Math.min(zoom * 1.35, 5); applyZoom(); });
-  overlay.querySelector("[data-zoom-out]").addEventListener("click", () => { zoom = Math.max(zoom / 1.35, 1); applyZoom(); });
-  overlay.querySelector("[data-zoom-reset]").addEventListener("click", resetZoom);
+  const resetZoom = () => {
+    zoom = 1;
+    viewport.scrollTop = 0;
+    viewport.scrollLeft = 0;
+    applyZoom();
+  };
+  const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  viewport.addEventListener("pointerdown", event => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    try { viewport.setPointerCapture(event.pointerId); } catch (_) {}
+    if (pointers.size === 2) {
+      const pair = Array.from(pointers.values());
+      lastPinchDistance = distanceBetween(pair[0], pair[1]);
+      lastPointer = null;
+    } else if (pointers.size === 1) {
+      lastPointer = { x: event.clientX, y: event.clientY };
+    }
+  });
+  viewport.addEventListener("pointermove", event => {
+    if (!pointers.has(event.pointerId)) return;
+    const previous = pointers.get(event.pointerId);
+    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    if (pointers.size >= 2) {
+      const pair = Array.from(pointers.values());
+      const distance = distanceBetween(pair[0], pair[1]);
+      if (lastPinchDistance > 0 && distance > 0) {
+        const midpointX = (pair[0].x + pair[1].x) / 2;
+        const midpointY = (pair[0].y + pair[1].y) / 2;
+        const rect = viewport.getBoundingClientRect();
+        const oldZoom = zoom;
+        zoom = Math.max(1, Math.min(5, zoom * (distance / lastPinchDistance)));
+        if (zoom !== oldZoom) {
+          const ratio = zoom / oldZoom;
+          const focalX = midpointX - rect.left + viewport.scrollLeft;
+          const focalY = midpointY - rect.top + viewport.scrollTop;
+          applyZoom();
+          viewport.scrollLeft = focalX * ratio - (midpointX - rect.left);
+          viewport.scrollTop = focalY * ratio - (midpointY - rect.top);
+        }
+      }
+      lastPinchDistance = distance;
+    } else if (lastPointer && zoom > 1) {
+      viewport.scrollLeft -= event.clientX - lastPointer.x;
+      viewport.scrollTop -= event.clientY - lastPointer.y;
+    }
+    lastPointer = { x: event.clientX, y: event.clientY };
+  });
+  const endPointer = event => {
+    pointers.delete(event.pointerId);
+    lastPinchDistance = 0;
+    lastPointer = pointers.size === 1 ? Array.from(pointers.values())[0] : null;
+  };
+  viewport.addEventListener("pointerup", endPointer);
+  viewport.addEventListener("pointercancel", endPointer);
   overlay.querySelector("[data-preview-close]").addEventListener("click", () => {
     if (overlay.dataset.historyOpen === "true") history.back();
     else closeBankImagePreview();
