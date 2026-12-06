@@ -1413,19 +1413,46 @@ async function showDetails(id) {
 
 const enableTeacherPushBtn = $("enableTeacherPushBtn");
 if (enableTeacherPushBtn) {
-  enableTeacherPushBtn.onclick = async () => {
-    const status = $("teacherPushStatus");
+  const teacherPushStatus = $("teacherPushStatus");
+
+  const registerTeacherPush = async (silent = false) => {
     enableTeacherPushBtn.disabled = true;
-    status.textContent = "جارٍ طلب الإذن وتسجيل جهاز الأستاذ...";
+    if (!silent) teacherPushStatus.textContent = "جارٍ طلب الإذن وتسجيل جهاز الأستاذ...";
     try {
       const { enableKadriNotifications } = await import("./push-client.js");
       await enableKadriNotifications("teacher");
-      status.textContent = "تم تفعيل تسجيل الإشعارات لهذا الجهاز. سنرسل إشعار اختبار بعد اكتمال إعداد الإرسال.";
+      teacherPushStatus.textContent = "✓ الإشعارات مفعّلة ومسجّلة لحساب الأستاذ على هذا الجهاز.";
+      teacherPushStatus.style.color = "#15803d";
       enableTeacherPushBtn.textContent = "الإشعارات مفعّلة";
+      enableTeacherPushBtn.disabled = true;
     } catch (error) {
       console.error("Teacher push setup error:", error);
-      status.textContent = error.message || "تعذر تفعيل الإشعارات. حاول مجدداً.";
+      teacherPushStatus.textContent = error.message || "تعذر تفعيل الإشعارات. حاول مجدداً.";
+      teacherPushStatus.style.color = "#b91c1c";
+      enableTeacherPushBtn.textContent = "تفعيل الإشعارات مجدداً";
       enableTeacherPushBtn.disabled = false;
     }
   };
+
+  enableTeacherPushBtn.onclick = () => registerTeacherPush(false);
+
+  // If permission was granted earlier, register the teacher token again
+  // and show the active state instead of asking for activation repeatedly.
+  (async () => {
+    try {
+      const { hasKadriNotificationPermission } = await import("./push-client.js");
+      if (await hasKadriNotificationPermission()) {
+        await registerTeacherPush(true);
+      } else {
+        teacherPushStatus.textContent = "الإشعارات غير مفعّلة على هذا الجهاز.";
+        teacherPushStatus.style.color = "#64748b";
+        enableTeacherPushBtn.textContent = "تفعيل إشعارات الأستاذ";
+        enableTeacherPushBtn.disabled = false;
+      }
+    } catch (error) {
+      console.warn("Could not check teacher notification permission:", error);
+      teacherPushStatus.textContent = "تعذر التحقق من حالة الإشعارات. يمكنك محاولة تفعيلها.";
+      enableTeacherPushBtn.disabled = false;
+    }
+  })();
 }
