@@ -584,13 +584,17 @@ async function openStudentProfile() {
       ...testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id),
       user.uid
     ])];
-    const [personalRankingsSnap, personalSubmissionsSnap, knownRankingSnaps] = await Promise.all([
+    const knownSubmissionIds = [...new Set([
+      ...testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id),
+      user.uid
+    ])];
+    // Firestore rules intentionally allow pupils to read only their own
+    // UID-prefixed submission document paths. A collection query filtered by
+    // studentUid cannot prove that path constraint and is denied by Firestore.
+    const [personalSubmissionSnaps, personalRankingsSnap, knownRankingSnaps] = await Promise.all([
+      Promise.all(knownSubmissionIds.map(id => getDoc(doc(db, "submissions", id)))),
       getDocs(query(
         collection(db, "publicRankings"),
-        where("studentUid", "==", user.uid)
-      )),
-      getDocs(query(
-        collection(db, "submissions"),
         where("studentUid", "==", user.uid)
       )),
       Promise.all(knownRankingIds.map(id => getDoc(doc(db, "publicRankings", id))))
@@ -598,7 +602,7 @@ async function openStudentProfile() {
     const historyById = new Map();
     // Use the teacher-corrected submission records as the primary source of
     // Wazifa marks; public ranking documents are retained as a fallback.
-    for (const submissionDoc of personalSubmissionsSnap.docs) {
+    for (const submissionDoc of personalSubmissionSnaps.filter(snap => snap.exists())) {
       const data = submissionDoc.data();
       historyById.set(submissionDoc.id, { id: submissionDoc.id, ...data });
     }
