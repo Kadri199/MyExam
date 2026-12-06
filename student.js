@@ -433,12 +433,19 @@ async function openStudentProfile() {
     name = profile.name || name;
     studentClass = profile.studentClass || studentClass;
 
-    const metaSnap = await getDoc(doc(db, "settings", "exams"));
+    const [metaSnap, announcementsSnap] = await Promise.all([
+      getDoc(doc(db, "settings", "exams")),
+      getDocs(collection(db, "announcements")).catch(error => {
+        console.error("Student announcements loading error:", error);
+        return null;
+      })
+    ]);
     const examsMeta = metaSnap.exists() ? metaSnap.data() : {};
     const publishedTestId = examsMeta.activeTestId || "";
-    const ownResult = publishedTestId
-      ? await getDoc(doc(db, "publicRankings", user.uid + "__" + publishedTestId))
-      : await getDoc(doc(db, "publicRankings", user.uid));
+    const ownResult = await getDoc(doc(
+      db, "publicRankings",
+      publishedTestId ? user.uid + "__" + publishedTestId : user.uid
+    ));
     let completed = ownResult.exists() ? 1 : 0;
     let bestMark = "—";
     let resultHtml = '<p class="muted">لم تنجز أي وظيفة بعد.</p>';
@@ -448,29 +455,29 @@ async function openStudentProfile() {
     if (publishedTestId && !testEntries.some(item => item.id === publishedTestId)) {
       testEntries.unshift({ id: publishedTestId, title: "الوظيفة المنشورة" });
     }
-    const testCards = [];
-    for (const entry of testEntries) {
-      if (!entry?.id) continue;
+    const validTestEntries = testEntries.filter(entry => entry?.id);
+    const testCards = (await Promise.all(validTestEntries.map(async entry => {
       const testSnap = await getDoc(doc(db, "examTests", entry.id));
-      if (!testSnap.exists()) continue;
+      if (!testSnap.exists()) return "";
       const test = { id: entry.id, ...testSnap.data() };
-      const submission = await getDoc(doc(db, "publicRankings", user.uid + "__" + test.id));
-      const legacySubmission = test.id === "wazifa2"
-        ? await getDoc(doc(db, "publicRankings", user.uid))
-        : { exists: () => false };
-      const alreadyDone = submission.exists() || legacySubmission.exists();
-      // Temporary schedule bypass: every listed Wazifa stays open until submitted.
+      const submissionRef = doc(db, "publicRankings", user.uid + "__" + test.id);
+      const submissionPromise = getDoc(submissionRef);
+      const legacyPromise = test.id === "wazifa2"
+        ? getDoc(doc(db, "publicRankings", user.uid))
+        : Promise.resolve(null);
+      const [submission, legacySubmission] = await Promise.all([submissionPromise, legacyPromise]);
+      const alreadyDone = submission.exists() || !!legacySubmission?.exists();
       const status = alreadyDone
         ? "✓ أرسلت إجابتك — لا يمكن إعادة المحاولة"
         : "متاحة الآن — دون موعد انتهاء";
       const disabled = alreadyDone;
-      testCards.push(`
+      return `
         <button type="button" data-start-test="${esc(test.id)}" ${disabled ? "disabled" : ""}
           style="display:block;width:100%;text-align:right;margin:9px 0;padding:13px 15px;border:2px solid ${disabled ? "#d1d5db" : "#2563eb"};border-radius:12px;background:${disabled ? "#f1f5f9" : "#eff6ff"};color:${disabled ? "#9ca3af" : "#1e3a8a"};font:inherit;cursor:${disabled ? "not-allowed" : "pointer"};opacity:${disabled ? ".78" : "1"};">
           <strong>${esc(test.title || entry.title || "وظيفة")}</strong>
           <span style="display:block;font-size:.88rem;margin-top:4px;">${esc(status)}</span>
-        </button>`);
-    }
+        </button>`;
+    }))).filter(Boolean);
     const publishedHtml = testCards.length
       ? `<div class="profile-result" style="margin:16px 0;border:2px solid #2563eb;">
           <button id="profileStartExamBtn" class="primary start-button" type="button" style="width:100%;">ابدأ الوظيفة ←</button>
@@ -487,21 +494,20 @@ async function openStudentProfile() {
     try {
       // New revisions live in their own documents; each exercise image is a
       // separate document so the Firestore 1 MiB document limit is respected.
-      const revisionSnapshot = await getDocs(collection(db, "examRevisions"));
-      for (const revisionDoc of revisionSnapshot.docs) {
-        const metadata = revisionDoc.data();
-        if (metadata.published === false) continue;
-        const exerciseSnaps = await Promise.all([1, 2].map(number =>
-          getDoc(doc(db, "examRevisions", revisionDoc.id, "exercises", "exercise" + number))
-        ));
-        const exercises = exerciseSnaps.map(snap => snap.exists() ? snap.data().imageData : "");
-        if (exercises.every(Boolean)) {
-          revisionEntries.push({ id: revisionDoc.id, title: metadata.title, exercises });
-        }
-      }
+      const [revisionSnapshot, legacySnap] = await Promise.all([
+        getDocs(collection(db, "examRevisions")),
+        getDoc(doc(db, "settings", "examRevision"))
+      ]);
+      // The profile only needs revision metadata. The full exercise images are
+      // loaded by revision.js after the pupil opens a selected revision.
+      revisionEntries = revisionSnapshot.docs
+        .filter(revisionDoc => revisionDoc.data().published !== false)
+        .map(revisionDoc => ({
+          id: revisionDoc.id,
+          title: revisionDoc.data().title || "مراجعة الاختبار"
+        }));
 
       // Backward compatibility for the original single-revision document.
-      const legacySnap = await getDoc(doc(db, "settings", "examRevision"));
       if (legacySnap.exists()) {
         const legacy = legacySnap.data();
         const legacyItems = Array.isArray(legacy.revisions)
@@ -549,14 +555,12 @@ async function openStudentProfile() {
           <div id="revisionDetails-${esc(revision.id)}" hidden style="padding:12px;">
             <div id="revisionStep1-${esc(revision.id)}">
               <h4 style="margin:0 0 10px;">التمرين 1 من 2</h4>
-              <img src="${esc(revision.exercises[0])}" alt="صورة التمرين 1" style="display:block;width:100%;max-width:760px;height:auto;margin:8px auto;border-radius:8px;border:1px solid #e5e7eb;">
               <label for="revisionAnswerFile-${esc(revision.id)}-1">أرفق صورة حل التمرين الأول</label>
               <input id="revisionAnswerFile-${esc(revision.id)}-1" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
               <button type="button" class="primary" data-next-revision="${esc(revision.id)}" style="width:100%;">التالي ←</button>
             </div>
             <div id="revisionStep2-${esc(revision.id)}" hidden>
               <h4 style="margin:0 0 10px;">التمرين 2 من 2</h4>
-              <img src="${esc(revision.exercises[1])}" alt="صورة التمرين 2" style="display:block;width:100%;max-width:760px;height:auto;margin:8px auto;border-radius:8px;border:1px solid #e5e7eb;">
               <label for="revisionAnswerFile-${esc(revision.id)}-2">أرفق صورة حل التمرين الثاني</label>
               <input id="revisionAnswerFile-${esc(revision.id)}-2" type="file" accept="image/*" capture="environment" style="display:block;width:100%;margin:8px 0;">
               <button type="button" class="secondary" data-back-revision="${esc(revision.id)}" style="width:48%;">→ السابق</button>
@@ -664,7 +668,7 @@ async function openStudentProfile() {
 
     let announcementsHtml = '<div style="border:2px solid #dc2626;background:#fff1f2;color:#b91c1c;border-radius:12px;padding:14px;margin:12px 0;"><strong>لا توجد إشعارات جديدة من الأستاذ.</strong></div>';
     try {
-      const announcementsSnap = await getDocs(collection(db, "announcements"));
+      if (!announcementsSnap) throw new Error("Announcements are unavailable.");
       const announcements = announcementsSnap.docs
         .map(d => ({ id: d.id, ...d.data() }))
         .sort((a, b) => {
