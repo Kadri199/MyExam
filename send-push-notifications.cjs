@@ -157,7 +157,7 @@ async function main() {
     return teacherDevices;
   }
 
-  async function sendAll(title, body, tag, targetDevices = null, targetUrl = "https://kadri199.github.io/MyExam/") {
+  async function sendAll(title, body, tag, targetDevices = null, targetUrl = "https://kadri199.github.io/MyExam/", targetRole = null) {
     if (!targetDevices) targetDevices = await getDevices();
     // Defensive token-level deduplication, even if unexpected legacy records remain.
     targetDevices = [...new Map(targetDevices
@@ -231,6 +231,22 @@ async function main() {
         failureReasons: stats.failureReasons
       };
     }));
+    if (targetRole === "student") {
+      const allPupils = await db.collection("studentProfiles").get();
+      allPupils.docs.forEach(profileDoc => {
+        if (pupilStats.has(profileDoc.id)) return;
+        const profile = profileDoc.data();
+        recipientResults.push({
+          uid: profileDoc.id,
+          name: profile.name || "تلميذ",
+          studentClass: profile.studentClass || "",
+          status: "no_device",
+          successCount: 0,
+          failureCount: 0,
+          failureReasons: {}
+        });
+      });
+    }
     recipientResults.sort((a, b) =>
       (a.studentClass || "").localeCompare(b.studentClass || "") ||
       (a.name || "").localeCompare(b.name || "", "ar")
@@ -324,7 +340,9 @@ async function main() {
         "📘 وظيفة جديدة متاحة",
         (test.title || "تم نشر وظيفة جديدة") + " — ادخل إلى Kadri_Class وابدأ الحل. بالتوفيق! ✏️",
         "wazifa-published-" + eventData.testId,
-        pupilDevices
+        pupilDevices,
+        undefined,
+        "student"
       );
       if (wazifaSent > 0) {
         await testSnap.ref.update({
@@ -344,7 +362,9 @@ async function main() {
         "📢 " + (announcement.title || "إعلان من الأستاذ"),
         announcement.message || "",
         "teacher-announcement-" + eventData.announcementId,
-        pupilDevices
+        pupilDevices,
+        undefined,
+        "student"
       );
       if (announcementSent > 0) {
         await announcementSnap.ref.update({
@@ -356,7 +376,9 @@ async function main() {
         "🏆 هيا يا أبطال Kadri_Class!",
         "افتح التطبيق وتابع ترتيبك، نافس زملاءك، واعمل على تحسين نتيجتك. التفوق ينتظرك! 💪",
         "manual-pupil-reminder-" + now,
-        pupilDevices
+        pupilDevices,
+        undefined,
+        "student"
       );
     } else {
       throw new Error("Unsupported EVENT_TYPE: " + eventType);
@@ -413,7 +435,9 @@ async function main() {
         "📘 وظيفة 4 متاحة الآن",
         "تم نشر الوظيفة 4 في الرياضيات. ادخل إلى ملفك الشخصي في Kadri_Class، وستجد الوظيفة جاهزة للإنجاز. بالتوفيق! ✏️",
         "wazifa4-release-v1",
-        pupilDevices
+        pupilDevices,
+        undefined,
+        "student"
       );
       if (sent > 0) {
         await schedulerRef.set({ wazifa4ReleasePushSent: "v1" }, { merge: true });
