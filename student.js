@@ -610,7 +610,11 @@ async function openStudentProfile() {
               const marked = item.revisionMark != null;
               return `<tr>
                 <td style="padding:9px;">مراجعة الاختبار: ${esc(item.title)}</td>
-                <td style="padding:9px;text-align:center;direction:ltr;">${marked ? Number(item.revisionMark).toFixed(2) + " /20" : "بانتظار التصحيح"}</td>
+                <td style="padding:9px;text-align:center;">
+                  ${marked
+                    ? `<strong style="direction:ltr;display:block;">${Number(item.revisionMark).toFixed(2)} /20</strong><small class="muted" style="direction:rtl;display:block;">التمرين 1: ${Number(item.exercise1Mark).toFixed(2)} /10 — التمرين 2: ${Number(item.exercise2Mark).toFixed(2)} /10</small>`
+                    : "بانتظار التصحيح"}
+                </td>
               </tr>`;
             }
             const final = getFinalScore(item);
