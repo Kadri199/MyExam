@@ -23,6 +23,7 @@ const $ = id => document.getElementById(id);
 let quiz = null;
 let submissions = [];
 let studentProfiles = [];
+let studentBankDownloadCounts = {};
 let selectedClass = "Class 9";
 let selectedTestId="wazifa2";
 let availableTests = [{ id: "wazifa2", title: "الوظيفة 2" }];
@@ -912,6 +913,14 @@ async function loadStudentPins() {
     studentProfiles = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
+    // One document is stored per pupil per distinct bank, so this count is the number of banks visited.
+    const downloadsSnap = await getDocs(collection(db, "examBankDownloads"));
+    studentBankDownloadCounts = {};
+    downloadsSnap.docs.forEach(downloadDoc => {
+      const record = downloadDoc.data();
+      if (!record.studentUid || !record.bankKey) return;
+      studentBankDownloadCounts[record.studentUid] = (studentBankDownloadCounts[record.studentUid] || 0) + 1;
+    });
     renderStudentPins();
   } catch (error) {
     studentPinsLoaded = false;
@@ -930,7 +939,7 @@ function renderStudentPins() {
   $("studentPinsBody").innerHTML = filtered.length
     ? filtered.map(p => `
         <tr>
-          <td>${esc(p.name || "—")}</td>
+          <td>${esc(p.name || "—")}${studentBankDownloadCounts[p.id] ? ` <strong title="حمّل صوراً من ${studentBankDownloadCounts[p.id]} بنك مختلف" style="color:#2563eb;white-space:nowrap;">${"*".repeat(Math.min(studentBankDownloadCounts[p.id], 30))}</strong>` : ""}</td>
           <td>${esc(String(p.studentClass || "").replace("Class ", "1م"))}</td>
           <td><strong style="direction:ltr;display:inline-block;">${p.pin ? esc(p.pin) : "غير متوفر — حساب قديم"}</strong></td>
           <td><button type="button" class="danger account-delete-btn" data-delete-student="${esc(p.id)}" title="حذف الحساب" aria-label="حذف حساب ${esc(p.name || "التلميذ")}">🗑️</button></td>
