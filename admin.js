@@ -176,37 +176,39 @@ async function loadPushReports() {
       const item = reportDoc.data();
       const recipients = Array.isArray(item.recipientResults) ? item.recipientResults : [];
       const accepted = recipients.filter(person => person.status === "success");
-      const failed = recipients.filter(person => person.status !== "success");
-      const renderPeople = (people, ok) => people.length
-        ? people.map(person => `
-            <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #e2e8f0;">
+      const failed = recipients.filter(person => person.status === "failure");
+      const noDevice = recipients.filter(person => person.status === "no_device");
+      const renderPeople = (people, status) => people.length
+        ? people.map(person => {
+            const label = status === "success" ? "✓ قبله Firebase"
+              : status === "no_device" ? "لا يملك جهازاً مسجلاً" : "✕ فشل الإرسال";
+            const color = status === "success" ? "#15803d" : "#b91c1c";
+            return `<div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #e2e8f0;">
               <span><strong>${esc(person.name || "تلميذ")}</strong><span class="muted small"> — ${esc(person.studentClass || "قسم غير محدد")}</span></span>
-              <span style="color:${ok ? "#15803d" : "#b91c1c"};font-weight:700;">${ok ? "✓ قبله Firebase" : "✕ فشل الإرسال"}</span>
-            </div>`).join("")
+              <span style="color:${color};font-weight:700;">${label}</span>
+            </div>`;
+          }).join("")
         : '<p class="muted small" style="padding:8px;">لا يوجد تلاميذ في هذه القائمة.</p>';
       const reasons = item.failureReasons && Object.keys(item.failureReasons).length
         ? Object.entries(item.failureReasons).map(([code, count]) => `${esc(code)}: ${Number(count) || 0}`).join("، ")
         : "لا توجد";
-      return `
-        <article style="border:1px solid #dbeafe;background:white;border-radius:10px;padding:12px;margin:10px 0;">
-          <strong>${esc(item.title || item.tag || "إشعار")}</strong>
-          <div class="muted small" style="margin:5px 0;">${esc(stamp(item.sentAt))}</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-top:10px;">
-            <div><strong>${Number(item.targetCount) || 0}</strong><div class="muted small">أجهزة مستهدفة</div></div>
-            <div><strong style="color:#15803d;">${Number(item.successCount) || 0}</strong><div class="muted small">قبله Firebase</div></div>
-            <div><strong style="color:#b91c1c;">${Number(item.failureCount) || 0}</strong><div class="muted small">فشل على مستوى الجهاز</div></div>
-            <div><strong>${Number(item.invalidTokenCount) || 0}</strong><div class="muted small">رموز غير صالحة حُذفت</div></div>
-          </div>
-          ${recipients.length ? `
-            <details style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px;">
-              <summary style="cursor:pointer;font-weight:700;">التلاميذ: ${accepted.length} نجح الإرسال إليهم، ${failed.length} فشل الإرسال إليهم</summary>
-              <h4 style="color:#15803d;margin:12px 0 4px;">✓ قبل Firebase الإرسال</h4>
-              <div style="border:1px solid #bbf7d0;border-radius:8px;">${renderPeople(accepted,true)}</div>
-              <h4 style="color:#b91c1c;margin:12px 0 4px;">✕ لم يقبل Firebase الإرسال</h4>
-              <div style="border:1px solid #fecaca;border-radius:8px;">${renderPeople(failed,false)}</div>
-            </details>` : '<p class="muted small" style="margin-top:10px;">لا توجد تفاصيل فردية لهذا التقرير؛ قد يكون قديماً أو موجهاً للأستاذ فقط.</p>'}
-          <div class="muted small" style="margin-top:8px;">أسباب الفشل: ${reasons}</div>
-        </article>`;
+      return `<article style="border:1px solid #dbeafe;background:white;border-radius:10px;padding:12px;margin:10px 0;">
+        <strong>${esc(item.title || item.tag || "إشعار")}</strong>
+        <div class="muted small" style="margin:5px 0;">${esc(stamp(item.sentAt))}</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(105px,1fr));gap:8px;margin-top:10px;">
+          <div><strong>${Number(item.targetCount) || 0}</strong><div class="muted small">أجهزة مستهدفة</div></div>
+          <div><strong style="color:#15803d;">${Number(item.successCount) || 0}</strong><div class="muted small">قبله Firebase</div></div>
+          <div><strong style="color:#b91c1c;">${Number(item.failureCount) || 0}</strong><div class="muted small">فشل على مستوى الجهاز</div></div>
+          <div><strong>${Number(item.invalidTokenCount) || 0}</strong><div class="muted small">رموز غير صالحة حُذفت</div></div>
+        </div>
+        ${recipients.length ? `<details style="margin-top:12px;border-top:1px solid #e2e8f0;padding-top:10px;">
+          <summary style="cursor:pointer;font-weight:700;">التلاميذ: ${accepted.length} نجح الإرسال، ${failed.length} فشل، ${noDevice.length} دون جهاز مسجل</summary>
+          <h4 style="color:#15803d;margin:12px 0 4px;">✓ قبل Firebase الإرسال</h4><div style="border:1px solid #bbf7d0;border-radius:8px;">${renderPeople(accepted,"success")}</div>
+          <h4 style="color:#b91c1c;margin:12px 0 4px;">✕ فشل الإرسال</h4><div style="border:1px solid #fecaca;border-radius:8px;">${renderPeople(failed,"failure")}</div>
+          <h4 style="color:#b91c1c;margin:12px 0 4px;">○ لا يملكون جهازاً مسجلاً</h4><div style="border:1px solid #e2e8f0;border-radius:8px;">${renderPeople(noDevice,"no_device")}</div>
+        </details>` : '<p class="muted small" style="margin-top:10px;">لا توجد تفاصيل فردية لهذا التقرير؛ قد يكون قديماً أو موجهاً للأستاذ فقط.</p>'}
+        <div class="muted small" style="margin-top:8px;">أسباب الفشل: ${reasons}</div>
+      </article>`;
     }).join("");
   } catch (error) {
     console.error("Push reports loading error:", error);
