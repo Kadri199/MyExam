@@ -584,10 +584,9 @@ async function openStudentProfile() {
       ...testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id),
       user.uid
     ])];
-    const knownSubmissionIds = [...new Set([
-      ...testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id),
-      user.uid
-    ])];
+    const knownSubmissionIds = [...new Set(
+      testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id)
+    )];
     // Firestore rules intentionally allow pupils to read only their own
     // UID-prefixed submission document paths. A collection query filtered by
     // studentUid cannot prove that path constraint and is denied by Firestore.
