@@ -167,6 +167,7 @@ async function main() {
     let failure = 0;
     const invalidRefs = [];
     const failureReasons = {};
+    const pupilStats = new Map();
     for (let i = 0; i < targetDevices.length; i += 500) {
       const batch = targetDevices.slice(i, i + 500);
       const response = await messaging.sendEachForMulticast({
@@ -179,13 +180,27 @@ async function main() {
       success += response.successCount;
       failure += response.failureCount;
       response.responses.forEach((result, index) => {
+        const device = batch[index];
+        (device.registrations || []).filter(registration => registration.role === "student").forEach(registration => {
+          const uid = registration.uid;
+          if (!uid) return;
+          const current = pupilStats.get(uid) || { successCount: 0, failureCount: 0, failureReasons: {} };
+          if (result.success) {
+            current.successCount++;
+          } else {
+            current.failureCount++;
+            const code = result.error?.code || "unknown";
+            current.failureReasons[code] = (current.failureReasons[code] || 0) + 1;
+          }
+          pupilStats.set(uid, current);
+        });
         if (!result.success) {
           const code = result.error?.code || "unknown";
           failureReasons[code] = (failureReasons[code] || 0) + 1;
           if ([
             "messaging/registration-token-not-registered",
             "messaging/invalid-registration-token"
-          ].includes(code)) invalidRefs.push(...(batch[index].refs || [batch[index].ref]));
+          ].includes(code)) invalidRefs.push(...(device.refs || [device.ref]));
         }
       });
     }
@@ -194,9 +209,36 @@ async function main() {
       invalidRefs.forEach(ref => batch.delete(ref));
       await batch.commit();
     }
+    const recipientResults = await Promise.all([...pupilStats.entries()].map(async ([uid, stats]) => {
+      let name = "تلميذ";
+      let studentClass = "";
+      try {
+        const profile = await db.collection("studentProfiles").doc(uid).get();
+        if (profile.exists) {
+          name = profile.data().name || name;
+          studentClass = profile.data().studentClass || "";
+        }
+      } catch (error) {
+        console.warn("Could not load pupil name for push report:", uid, error.message);
+      }
+      return {
+        uid,
+        name,
+        studentClass,
+        status: stats.successCount > 0 ? "success" : "failure",
+        successCount: stats.successCount,
+        failureCount: stats.failureCount,
+        failureReasons: stats.failureReasons
+      };
+    }));
+    recipientResults.sort((a, b) =>
+      (a.studentClass || "").localeCompare(b.studentClass || "") ||
+      (a.name || "").localeCompare(b.name || "", "ar")
+    );
     const report = {
       title,
       tag,
+      recipientResults,
       targetCount: targetDevices.length,
       successCount: success,
       failureCount: failure,
