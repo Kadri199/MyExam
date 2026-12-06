@@ -180,12 +180,17 @@ async function recordExamBankDownload(photo) {
   const user = auth.currentUser;
   if (!user || user.isAnonymous || user.email?.trim().toLowerCase() === "afterdark706@gmail.com") return;
   const bankKey = getExamBankKey(photo);
-  const downloadRef = doc(db, "examBankDownloads", user.uid + "__" + bankKey);
+  // Track each opened photo separately; the teacher awards the star only
+  // after every currently published photo in the bank has been opened.
+  const photoId = String(photo.id || "");
+  if (!photoId) return;
+  const downloadRef = doc(db, "examBankDownloads", user.uid + "__" + bankKey + "__" + photoId);
   const existing = await getDoc(downloadRef);
   if (existing.exists()) return;
   await setDoc(downloadRef, {
     studentUid: user.uid,
     bankKey,
+    photoId,
     bankTitle: String(photo.title || "فرض أو اختبار").trim().slice(0, 120),
     trimester: photo.trimester || "term1",
     downloadedAt: serverTimestamp()
