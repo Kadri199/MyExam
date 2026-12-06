@@ -129,7 +129,7 @@ service cloud.firestore {
       // Submission IDs are prefixed with the pupil UID, allowing the pupil
       // to read their own record even before it exists.
       allow read: if isTeacher()
-        || (isStudent() && submissionId.matches('^' + request.auth.uid + '__.*
+        || (isStudent() && submissionId.matches('^' + request.auth.uid + '__.*$'));
       allow update: if isTeacher()
         || (isStudent()
           && resource.data.studentUid == request.auth.uid
@@ -146,13 +146,12 @@ service cloud.firestore {
           && request.resource.data.imageData is string
           && request.resource.data.imageData.size() <= 750000;
         allow read: if isTeacher()
-          || (isStudent() && (
-            resource == null
-            || get(/databases/$(database)/documents/examRevisionSubmissions/$(submissionId)).data.studentUid == request.auth.uid
-          ));
+          || (isStudent()
+            && get(/databases/$(database)/documents/examRevisionSubmissions/$(submissionId)).data.studentUid == request.auth.uid);
         allow delete: if isTeacher();
       }
     }
+
     match /examTests/{testId} { allow read: if true; allow create, update, delete: if isTeacher(); }
 
     match /submissions/{submissionId} {
