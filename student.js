@@ -579,7 +579,7 @@ async function openStudentProfile() {
     // Load this pupil's complete Wazifa history directly by UID. Filtering
     // only by studentClass could hide older ranking records when their class
     // field is missing or differs from the current profile.
-    const [classSnap, personalRankingsSnap, legacyOwnRankingSnap] = await Promise.all([
+    const [classSnap, personalRankingsSnap, personalSubmissionsSnap, legacyOwnRankingSnap] = await Promise.all([
       getDocs(query(
         collection(db, "publicRankings"),
         where("studentClass", "==", studentClass)
@@ -588,13 +588,23 @@ async function openStudentProfile() {
         collection(db, "publicRankings"),
         where("studentUid", "==", user.uid)
       )),
+      getDocs(query(
+        collection(db, "submissions"),
+        where("studentUid", "==", user.uid)
+      )),
       getDoc(doc(db, "publicRankings", user.uid))
     ]);
     const historyById = new Map();
+    // Use the teacher-corrected submission records as the primary source of
+    // Wazifa marks; public ranking documents are retained as a fallback.
+    for (const submissionDoc of personalSubmissionsSnap.docs) {
+      const data = submissionDoc.data();
+      historyById.set(submissionDoc.id, { id: submissionDoc.id, ...data });
+    }
     for (const rankingDoc of [...classSnap.docs, ...personalRankingsSnap.docs]) {
       const data = rankingDoc.data();
-      if (data.studentUid === user.uid || rankingDoc.id === user.uid ||
-          rankingDoc.id.startsWith(user.uid + "__")) {
+      if ((data.studentUid === user.uid || rankingDoc.id === user.uid ||
+          rankingDoc.id.startsWith(user.uid + "__")) && !historyById.has(rankingDoc.id)) {
         historyById.set(rankingDoc.id, { id: rankingDoc.id, ...data });
       }
     }
