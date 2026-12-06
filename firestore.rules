@@ -150,7 +150,7 @@ service cloud.firestore {
         // to that pupil's own answer documents, including empty submissions.
         allow read: if isTeacher()
           || (isStudent()
-            && submissionId.matches('^' + request.auth.uid + '__.*
+            && submissionId.matches('^' + request.auth.uid + '__.*$'));
         allow delete: if isTeacher();
       }
     }
