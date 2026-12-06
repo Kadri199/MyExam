@@ -174,7 +174,9 @@ service cloud.firestore {
         && request.resource.data.score <= 16
         && request.resource.data.imagesCount == 1
         && request.resource.data.handwrittenMark == null;
-      allow read, update, delete: if isTeacher();
+      allow read: if isTeacher()
+        || (isStudent() && resource.data.studentUid == request.auth.uid);
+      allow update, delete: if isTeacher();
 
       match /images/{imageId} {
         allow create: if isStudent()
