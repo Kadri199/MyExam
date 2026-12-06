@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#173b67">
+<title>مراجعة الاختبار | Kadri_Class</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f1f5f9;color:#183153;font-family:Arial,Tahoma,sans-serif;line-height:1.7}
+header{background:#173b67;color:#fff;padding:14px 18px;position:sticky;top:0;z-index:2;box-shadow:0 3px 12px #0002}
+header .inner,main{width:min(850px,100%);margin:auto}header .inner{display:flex;align-items:center;justify-content:space-between;gap:12px}
+button{border:0;border-radius:10px;padding:12px 18px;font:inherit;font-weight:700;cursor:pointer}
+.secondary{background:#eaf1ff;color:#1d4ed8}.primary{background:#2563eb;color:white}.primary:disabled{opacity:.55}
+main{padding:16px}.card{background:white;border:1px solid #dbe4ef;border-radius:16px;padding:20px;margin:12px 0;box-shadow:0 5px 18px #1e3a5f0a}
+.exercise img{display:block;width:100%;height:auto;max-height:none;object-fit:contain;border:1px solid #e5e7eb;border-radius:10px;margin:12px auto}
+label{display:block;font-weight:700;margin:15px 0 8px}input[type=file]{display:block;width:100%;padding:12px;border:1px dashed #93b9f5;border-radius:10px;background:#f8fbff}
+.actions{display:flex;gap:10px;margin-top:18px}.actions button{flex:1}.status{background:#fff;border-radius:10px;padding:12px;margin-top:14px;min-height:48px;overflow-wrap:anywhere}
+.hidden{display:none!important}.muted{color:#64748b;font-size:13px}
+@media(max-width:500px){main{padding:10px}.card{padding:14px}header{padding:12px}}
+</style>
+</head>
+<body>
+<header><div class="inner"><strong id="revisionTitle">مراجعة الاختبار</strong><button id="exitBtn" class="secondary">✕ خروج</button></div></header>
+<main>
+<div id="loading" class="card">جارٍ تحميل المراجعة...</div>
+<section id="exercise1" class="card exercise hidden">
+<h3>التمرين 1 من 2</h3><img id="exerciseImage1" alt="صورة التمرين الأول">
+<label for="answerFile1">أرفق صورة حل التمرين الأول</label><input id="answerFile1" type="file" accept="image/*" capture="environment">
+<div class="actions"><button id="nextBtn" class="primary">التالي ←</button></div>
+</section>
+<section id="exercise2" class="card exercise hidden">
+<h3>التمرين 2 من 2</h3><img id="exerciseImage2" alt="صورة التمرين الثاني">
+<label for="answerFile2">أرفق صورة حل التمرين الثاني</label><input id="answerFile2" type="file" accept="image/*" capture="environment">
+<div class="actions"><button id="backBtn" class="secondary">→ السابق</button><button id="submitBtn" class="primary">إرسال الحلين ✓</button></div>
+</section>
+<p id="status" class="status" role="status" aria-live="polite"></p>
+</main>
+<script type="module" src="./revision.js"></script>
+</body></html>
