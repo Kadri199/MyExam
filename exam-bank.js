@@ -105,68 +105,69 @@ async function saveBankImage(photoId, filename, overlay) {
   button.disabled = true;
   button.textContent = "جارٍ تجهيز الصورة...";
   status.textContent = "";
+
+  // Browser/WebView download fallback. This does not depend on Capacitor Filesystem
+  // or Share native plugins being registered in the installed APK.
+  const downloadInWebView = blob => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename || "exam-image.jpg";
+    link.style.display = "none";
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
   try {
     const response = await fetch(photo.imageData);
     if (!response.ok) throw new Error("تعذر تجهيز ملف الصورة.");
     const blob = await response.blob();
-    const file = new File([blob], filename || "exam-image.jpg", { type: blob.type || "image/jpeg" });
+    const safeFilename = filename || "exam-image.jpg";
 
-    let isNative = false;
+    let nativeHandled = false;
     try {
       const { Capacitor } = await import("https://esm.sh/@capacitor/core@7.4.3");
-      isNative = Capacitor.isNativePlatform();
-    } catch (_) {}
-
-    if (isNative) {
-      const [{ Filesystem, Directory }, { Share }] = await Promise.all([
-        import("https://esm.sh/@capacitor/filesystem@7.1.4"),
-        import("https://esm.sh/@capacitor/share@7.0.2")
-      ]);
-      const base64 = await new Promise((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
-        reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
-        reader.readAsDataURL(blob);
-      });
-      try {
+      if (Capacitor.isNativePlatform() &&
+          Capacitor.isPluginAvailable("Filesystem") &&
+          Capacitor.isPluginAvailable("Share")) {
+        const [{ Filesystem, Directory }, { Share }] = await Promise.all([
+          import("https://esm.sh/@capacitor/filesystem@7.1.4"),
+          import("https://esm.sh/@capacitor/share@7.0.2")
+        ]);
+        const base64 = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result).split(",")[1] || "");
+          reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
+          reader.readAsDataURL(blob);
+        });
         const saved = await Filesystem.writeFile({
-          path: "Kadri_Class/" + (filename || "exam-image.jpg"),
+          path: "Kadri_Class/" + safeFilename,
           data: base64,
           directory: Directory.Cache,
           recursive: true
         });
         await Share.share({
-          title: filename || "صورة الاختبار",
+          title: safeFilename,
           text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
           url: saved.uri,
           dialogTitle: "حفظ أو مشاركة الصورة"
         });
         status.textContent = "اختر تطبيقاً مناسباً لحفظ الصورة من قائمة المشاركة.";
-      } catch (filesystemError) {
-        // Some installed APK builds lack the native Filesystem plugin. Offer the image
-        // directly through Android's share sheet instead of failing the download flow.
-        if (!/not implemented|unimplemented/i.test(String(filesystemError?.message || filesystemError))) {
-          throw filesystemError;
-        }
-        await Share.share({
-          title: filename || "صورة الاختبار",
-          text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
-          url: photo.imageData,
-          dialogTitle: "حفظ أو مشاركة الصورة"
-        });
-        status.textContent = "اختر تطبيقاً مناسباً لحفظ الصورة من قائمة المشاركة.";
+        nativeHandled = true;
       }
-    } else {
-      const url = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = filename || "exam-image.jpg";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 60000);
-      status.textContent = "بدأ تنزيل الصورة.";
+    } catch (nativePluginError) {
+      // Plugin imports, availability checks, and native calls can fail in APKs
+      // that were built before the plugins were synced. Fall back below.
+      console.warn("Native save/share plugins unavailable; using WebView download:", nativePluginError);
     }
+
+    if (!nativeHandled) {
+      downloadInWebView(blob);
+      status.textContent = "تمت محاولة تنزيل الصورة. إذا لم يظهر التنزيل في الهاتف، حدّث APK ليضمّن إضافتي Filesystem وShare.";
+    }
+
     // Keep one permanent record per pupil and exam-bank title, regardless of how many photos they save.
     try { await recordExamBankDownload(photo); }
     catch (trackingError) { console.warn("Exam-bank download tracking failed:", trackingError); }
@@ -181,7 +182,6 @@ async function saveBankImage(photoId, filename, overlay) {
     button.textContent = original;
   }
 }
-
 function renderPublicGallery() {
   const gallery = $("bankGallery");
   if (!gallery) return;
