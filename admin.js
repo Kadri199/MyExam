@@ -165,11 +165,7 @@ async function loadPushReports() {
   if (!list) return;
   list.innerHTML = '<p class="muted small">جارٍ تحميل تقارير الإرسال...</p>';
   try {
-    const reportsQuery = query(
-      collection(db, "pushReports"),
-      orderBy("sentAt", "desc"),
-      limit(12)
-    );
+    const reportsQuery = query(collection(db, "pushReports"), orderBy("sentAt", "desc"), limit(12));
     const snap = await getDocs(reportsQuery);
     if (snap.empty) {
       list.innerHTML = '<p class="muted small">لا توجد تقارير إرسال بعد.</p>';
@@ -181,11 +177,11 @@ async function loadPushReports() {
       const recipients = Array.isArray(item.recipientResults) ? item.recipientResults : [];
       const accepted = recipients.filter(person => person.status === "success");
       const failed = recipients.filter(person => person.status !== "success");
-      const renderPeople = (people, success) => people.length
+      const renderPeople = (people, ok) => people.length
         ? people.map(person => `
             <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:8px 10px;border-bottom:1px solid #e2e8f0;">
               <span><strong>${esc(person.name || "تلميذ")}</strong><span class="muted small"> — ${esc(person.studentClass || "قسم غير محدد")}</span></span>
-              <span style="color:${success ? "#15803d" : "#b91c1c"};font-weight:700;">${success ? "✓ قبله Firebase" : "✕ فشل الإرسال"}</span>
+              <span style="color:${ok ? "#15803d" : "#b91c1c"};font-weight:700;">${ok ? "✓ قبله Firebase" : "✕ فشل الإرسال"}</span>
             </div>`).join("")
         : '<p class="muted small" style="padding:8px;">لا يوجد تلاميذ في هذه القائمة.</p>';
       const reasons = item.failureReasons && Object.keys(item.failureReasons).length
@@ -208,7 +204,7 @@ async function loadPushReports() {
               <div style="border:1px solid #bbf7d0;border-radius:8px;">${renderPeople(accepted,true)}</div>
               <h4 style="color:#b91c1c;margin:12px 0 4px;">✕ لم يقبل Firebase الإرسال</h4>
               <div style="border:1px solid #fecaca;border-radius:8px;">${renderPeople(failed,false)}</div>
-            </details>` : '<p class="muted small" style="margin-top:10px;">هذا التقرير لا يحتوي على نتائج فردية للتلاميذ (قد يكون إشعاراً موجهاً للأستاذ فقط، أو تقريراً قديماً).</p>'}
+            </details>` : '<p class="muted small" style="margin-top:10px;">لا توجد تفاصيل فردية لهذا التقرير؛ قد يكون قديماً أو موجهاً للأستاذ فقط.</p>'}
           <div class="muted small" style="margin-top:8px;">أسباب الفشل: ${reasons}</div>
         </article>`;
     }).join("");
