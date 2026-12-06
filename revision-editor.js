@@ -1,5 +1,5 @@
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, getDoc, getDocs, collection, setDoc, writeBatch } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getFirestore, doc, getDoc, getDocs, collection, setDoc, writeBatch, deleteDoc, query, where } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -9,6 +9,7 @@ const auth = getAuth(app);
 const $ = id => document.getElementById(id);
 let revisions = [];
 let newExercises = ["", ""];
+let editingRevisionId = null;
 
 function esc(value) {
   return String(value ?? "").replace(/[&<>"']/g, c => ({
@@ -19,11 +20,94 @@ function esc(value) {
 function renderRevisions() {
   $("existingRevisions").innerHTML = revisions.length
     ? revisions.map((item, index) => `
-        <article style="padding:12px;margin:9px 0;border:1px solid #cbd5e1;border-radius:10px;">
+        <article style="padding:12px;margin:9px 0;border:1px solid #cbd5e1;border-radius:10px;background:#fff;">
           <strong>${index + 1}. ${esc(item.title || "مراجعة الاختبار")}</strong>
           <span style="display:block;margin-top:5px;color:#15803d;">منشورة ومتاحة للتلاميذ</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:10px;">
+            <button type="button" class="secondary" data-edit-revision="${esc(item.id)}">✏️ تعديل</button>
+            <button type="button" data-delete-revision="${esc(item.id)}" style="background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:8px;padding:9px 14px;">🗑️ حذف</button>
+          </div>
         </article>`).join("")
     : '<p>لا توجد مراجعات منشورة بعد.</p>';
+  document.querySelectorAll("[data-edit-revision]").forEach(button => {
+    button.onclick = () => loadRevisionForEdit(button.dataset.editRevision);
+  });
+  document.querySelectorAll("[data-delete-revision]").forEach(button => {
+    button.onclick = () => deleteRevision(button.dataset.deleteRevision);
+  });
+}
+
+async function loadRevisionForEdit(revisionId) {
+  try {
+    const item = revisions.find(revision => revision.id === revisionId);
+    if (!item || item.legacy) {
+      $("status").textContent = "هذه مراجعة قديمة محفوظة بالتنسيق السابق؛ لا يمكن تعديل صورها من هذه الشاشة.";
+      return;
+    }
+    const exerciseSnaps = await Promise.all([1,2].map(number =>
+      getDoc(doc(db, "examRevisions", revisionId, "exercises", "exercise" + number))
+    ));
+    const images = exerciseSnaps.map(snap => snap.exists() ? snap.data().imageData : "");
+    if (images.some(image => !image)) throw new Error("صور التمرينين غير مكتملة في قاعدة البيانات.");
+    editingRevisionId = revisionId;
+    $("revisionTitle").value = item.title || "";
+    newExercises = images;
+    for (let n=1;n<=2;n++) {
+      $("preview"+n).src = images[n-1];
+      $("preview"+n).style.display = "block";
+      $("exercise"+n).value = "";
+    }
+    $("saveRevision").textContent = "حفظ تعديلات المراجعة";
+    $("status").textContent = "وضع التعديل: يمكنك تغيير العنوان أو استبدال أي صورة، ثم حفظ التعديلات.";
+    $("revisionTitle").scrollIntoView({behavior:"smooth",block:"center"});
+  } catch(error) {
+    $("status").textContent = "تعذر فتح المراجعة للتعديل: " + error.message;
+  }
+}
+
+async function deleteRevision(revisionId) {
+  const item = revisions.find(revision => revision.id === revisionId);
+  if (!item) return;
+  if (!confirm("حذف مراجعة «" + (item.title || "مراجعة الاختبار") + "» نهائياً؟ سيتم حذف صور التمرينين ومحاولات التلاميذ وعلاماتها المرتبطة بها.")) return;
+  try {
+    if (item.legacy) {
+      const legacyRef = doc(db, "settings", "examRevision");
+      const legacySnap = await getDoc(legacyRef);
+      if (legacySnap.exists()) {
+        const data = legacySnap.data();
+        const next = { ...(data.revisions || []).filter(entry => entry.id !== revisionId) };
+        await setDoc(legacyRef, { ...data, revisions: next });
+      }
+    } else {
+      const answerDocs = await getDocs(collection(db, "examRevisionSubmissions"));
+      const related = answerDocs.docs.filter(d => d.data().revisionId === revisionId);
+      for (const submission of related) {
+        const subAnswers = await getDocs(collection(db, "examRevisionSubmissions", submission.id, "answers"));
+        for (const answer of subAnswers.docs) await deleteDoc(answer.ref);
+        await deleteDoc(submission.ref);
+      }
+      for (let n=1;n<=2;n++) await deleteDoc(doc(db, "examRevisions", revisionId, "exercises", "exercise"+n));
+      await deleteDoc(doc(db, "examRevisions", revisionId));
+    }
+    revisions = revisions.filter(revision => revision.id !== revisionId);
+    renderRevisions();
+    $("status").textContent = "تم حذف المراجعة والبيانات المرتبطة بها.";
+    if (editingRevisionId === revisionId) resetRevisionForm();
+  } catch(error) {
+    $("status").textContent = "تعذر حذف المراجعة: " + error.message;
+  }
+}
+
+function resetRevisionForm() {
+  editingRevisionId = null;
+  newExercises = ["", ""];
+  $("revisionTitle").value = "";
+  for (let n=1;n<=2;n++) {
+    $("exercise"+n).value = "";
+    $("preview"+n).removeAttribute("src");
+    $("preview"+n).style.display = "none";
+  }
+  $("saveRevision").textContent = "نشر مراجعة جديدة";
 }
 
 function compress(file) {
@@ -108,38 +192,38 @@ $("saveRevision").onclick = async () => {
   if (auth.currentUser?.email?.toLowerCase() !== "afterdark706@gmail.com") return;
   const button = $("saveRevision");
   button.disabled = true;
-  $("status").textContent = "جارٍ نشر المراجعة الجديدة...";
+  $("status").textContent = editingRevisionId ? "جارٍ حفظ تعديلات المراجعة..." : "جارٍ نشر المراجعة الجديدة...";
   try {
     const title = $("revisionTitle").value.trim() || ("مراجعة الاختبار " + (revisions.length + 1));
-    if (newExercises.some(image => !image)) throw new Error("أضف صورة التمرينين قبل النشر.");
-    const revisionId = "revision-" + crypto.randomUUID().replace(/-/g, "");
-    const batch = writeBatch(db);
-    batch.set(doc(db, "examRevisions", revisionId), {
-      title,
-      published: true,
-      updatedAt: Date.now()
-    });
-    for (let n = 1; n <= 2; n++) {
-      batch.set(doc(db, "examRevisions", revisionId, "exercises", "exercise" + n), {
-        exerciseNumber: n,
-        imageData: newExercises[n - 1],
-        updatedAt: Date.now()
+    if (newExercises.some(image => !image)) throw new Error("أضف صور التمرينين أو اترك الصور الأصلية كما هي أثناء التعديل.");
+    if (editingRevisionId) {
+      const batch = writeBatch(db);
+      batch.set(doc(db, "examRevisions", editingRevisionId), { title, published: true, updatedAt: Date.now() }, { merge: true });
+      for (let n=1;n<=2;n++) batch.set(doc(db, "examRevisions", editingRevisionId, "exercises", "exercise"+n), {
+        exerciseNumber:n, imageData:newExercises[n-1], updatedAt:Date.now()
       });
+      await batch.commit();
+      const index = revisions.findIndex(item => item.id === editingRevisionId);
+      if (index >= 0) revisions[index] = { ...revisions[index], title, published:true };
+      resetRevisionForm();
+      renderRevisions();
+      $("status").textContent = "تم حفظ تعديلات المراجعة بنجاح.";
+    } else {
+      const revisionId = "revision-" + crypto.randomUUID().replace(/-/g, "");
+      const batch = writeBatch(db);
+      batch.set(doc(db, "examRevisions", revisionId), { title, published:true, updatedAt:Date.now() });
+      for (let n=1;n<=2;n++) batch.set(doc(db, "examRevisions", revisionId, "exercises", "exercise"+n), {
+        exerciseNumber:n, imageData:newExercises[n-1], updatedAt:Date.now()
+      });
+      await batch.commit();
+      revisions.push({ id:revisionId, title, published:true });
+      resetRevisionForm();
+      renderRevisions();
+      $("status").textContent = "تم نشر المراجعة الجديدة. بقيت المراجعات السابقة محفوظة.";
     }
-    await batch.commit();
-    revisions.push({ id: revisionId, title, published: true });
-    newExercises = ["", ""];
-    $("revisionTitle").value = "";
-    for (let n = 1; n <= 2; n++) {
-      $("exercise" + n).value = "";
-      $("preview" + n).removeAttribute("src");
-      $("preview" + n).style.display = "none";
-    }
-    renderRevisions();
-    $("status").textContent = "تم نشر المراجعة الجديدة. بقيت المراجعات السابقة محفوظة.";
-  } catch (error) {
-    console.error("Publish revision error:", error);
-    $("status").textContent = "تعذر النشر: " + error.message;
+  } catch(error) {
+    console.error("Save revision error:", error);
+    $("status").textContent = "تعذر الحفظ: " + error.message;
   } finally {
     button.disabled = false;
   }
