@@ -34,16 +34,26 @@ function mathEditor(key) {
   </div>`;
 }
 function renderTestManager() {
-  $("testManager").innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:8px;margin:12px 0">
-    ${tests.map(t=>`<div style="display:flex;gap:5px;align-items:center;"><button type="button" data-test="${esc(t.id)}" class="${t.id===selectedTestId?"primary":"secondary"}">${esc(t.title||"اختبار")} ${t.id===activeTestId?"— منشورة":""}</button><button type="button" data-delete-test="${esc(t.id)}" title="إزالة من إعدادات الأستاذ فقط" style="background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;">🗑️</button></div>`).join("")}
+  $("testManager").innerHTML = `<div style="display:flex;flex-direction:column;gap:9px;margin:12px 0">
+    ${tests.map(t=>`<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;padding:9px;border:1px solid #dbeafe;border-radius:10px;background:#f8fbff;">
+      <strong style="flex:1;min-width:150px;">${esc(t.title||"اختبار")} ${t.id===activeTestId?"<span style='color:#15803d;font-size:12px;'>— منشورة</span>":""}</strong>
+      <button type="button" data-edit-test="${esc(t.id)}" class="primary" style="padding:8px 12px;">✏️ تعديل الاختبار</button>
+      <button type="button" data-delete-test="${esc(t.id)}" title="إزالة من إعدادات الأستاذ فقط" aria-label="إزالة الاختبار" style="background:#fee2e2;color:#991b1b;border:1px solid #fecaca;border-radius:8px;padding:8px 10px;">🗑️</button>
+    </div>`).join("")}
     <button id="addTestBtn" class="secondary" type="button">＋ إضافة اختبار</button>
   </div>
   <button id="publishTestBtn" class="primary" type="button">نشر الوظيفة المحددة للتلاميذ</button>`;
-  document.querySelectorAll("[data-test]").forEach(button => button.onclick = async () => {
+  document.querySelectorAll("[data-edit-test]").forEach(button => button.onclick = async () => {
     if (dirty && !await saveNow()) return;
-    selectedTestId = button.dataset.test;
-    await loadQuiz();
-    renderTestManager();
+    selectedTestId = button.dataset.editTest;
+    try {
+      await loadQuiz();
+      renderTestManager();
+      $("currentTestTitle").scrollIntoView({behavior:"smooth",block:"start"});
+      status("يمكنك الآن تعديل عنوان الاختبار وأسئلته ومواعيده، وسيتم حفظ التغييرات تلقائياً.");
+    } catch (error) {
+      status("تعذر فتح الاختبار للتعديل: " + error.message);
+    }
   });
   document.querySelectorAll("[data-delete-test]").forEach(button => button.onclick = () => removeTestFromSettings(button.dataset.deleteTest));
   $("addTestBtn").onclick = addTest;
