@@ -572,19 +572,22 @@ async function loadRevisionSubmissions() {
       const stamp = value => value?.toMillis?.() ?? (value?.seconds ? value.seconds * 1000 : 0);
       return stamp(b.updatedAt || b.answers.find(Boolean)?.submittedAt) - stamp(a.updatedAt || a.answers.find(Boolean)?.submittedAt);
     });
-    if (!records.length) {
-      list.innerHTML = '<p class="muted small">لم يرسل أي تلميذ حلول المراجعات بعد.</p>';
+    const publishedRevisions = revisionsSnap.docs
+      .map(d => ({ id: d.id, ...d.data() }))
+      .filter(revision => revision.published !== false);
+    if (!publishedRevisions.length) {
+      list.innerHTML = '<p class="muted small">لا توجد مراجعات منشورة حالياً. انشر مراجعة من صفحة «إضافة مراجعة الاختبار» لتظهر هنا.</p>';
       return;
     }
-    list.innerHTML = records.map(item => {
+    const submissionCard = item => {
       const m1 = item.exercise1Mark ?? "";
       const m2 = item.exercise2Mark ?? "";
-      const total = Number.isFinite(Number(m1)) && m1 !== "" && Number.isFinite(Number(m2)) && m2 !== "" ? (Number(m1)+Number(m2)) : null;
+      const total = m1 !== "" && m2 !== "" && Number.isFinite(Number(m1)) && Number.isFinite(Number(m2)) ? Number(m1)+Number(m2) : null;
       return `
-        <article style="border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:12px 0;background:#fff;">
+        <article style="border:1px solid #dbeafe;border-radius:10px;padding:12px;margin:10px 0;background:#fff;">
           <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
             <strong>${esc(item.name || "تلميذ")} — ${esc(item.studentClass || "")}</strong>
-            <span class="muted small">${esc(item.revisionTitle)}</span>
+            <span class="muted small">حلول التلميذ</span>
           </div>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px;">
             ${[1,2].map(number => {
@@ -603,6 +606,15 @@ async function loadRevisionSubmissions() {
             <button type="button" class="primary" data-save-revision-mark="${esc(item.id)}">حفظ العلامات</button>
           </div>
         </article>`;
+    };
+    list.innerHTML = publishedRevisions.map(revision => {
+      const revisionRecords = records.filter(item => item.revisionId === revision.id);
+      return `
+        <section style="border:2px solid #cbd5e1;border-radius:12px;padding:14px;margin:14px 0;background:#f8fafc;">
+          <h3 style="margin:0 0 6px;">${esc(revision.title || "مراجعة الاختبار")}</h3>
+          <p class="muted small" style="margin:0 0 10px;">${revisionRecords.length} حل مرسل</p>
+          ${revisionRecords.length ? revisionRecords.map(submissionCard).join("") : '<p class="muted small">هذه المراجعة منشورة، ولم يرسل أي تلميذ حلّه بعد.</p>'}
+        </section>`;
     }).join("");
   } catch (error) {
     console.error("Revision grading load error:", error);
