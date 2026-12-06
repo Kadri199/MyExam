@@ -53,74 +53,109 @@ function ensureBankImagePreview() {
   const viewport = overlay.querySelector("[data-image-viewport]");
   const image = overlay.querySelector("[data-preview-image]");
   let zoom = 1;
+  let baseWidth = 0;
+  let baseHeight = 0;
+  let offsetX = 0;
+  let offsetY = 0;
   const pointers = new Map();
   let lastPinchDistance = 0;
-  let lastPointer = null;
-  const applyZoom = () => {
-    if (!image.naturalWidth || !viewport.clientWidth || !viewport.clientHeight) return;
-    const fit = Math.min(viewport.clientWidth / image.naturalWidth, viewport.clientHeight / image.naturalHeight);
-    const scale = fit * zoom;
+  let lastTapTime = 0;
+
+  const clampOffsets = () => {
+    const scaledWidth = baseWidth * zoom;
+    const scaledHeight = baseHeight * zoom;
+    offsetX = scaledWidth <= viewport.clientWidth
+      ? (viewport.clientWidth - scaledWidth) / 2
+      : Math.min(0, Math.max(viewport.clientWidth - scaledWidth, offsetX));
+    offsetY = scaledHeight <= viewport.clientHeight
+      ? (viewport.clientHeight - scaledHeight) / 2
+      : Math.min(0, Math.max(viewport.clientHeight - scaledHeight, offsetY));
+  };
+  const paintImage = () => {
+    image.style.width = baseWidth + "px";
+    image.style.height = baseHeight + "px";
     image.style.maxWidth = "none";
     image.style.maxHeight = "none";
-    image.style.width = Math.round(image.naturalWidth * scale) + "px";
-    image.style.height = Math.round(image.naturalHeight * scale) + "px";
-    image.style.margin = "auto";
+    image.style.margin = "0";
+    image.style.transformOrigin = "0 0";
+    image.style.transform = "translate3d(" + offsetX + "px," + offsetY + "px,0) scale(" + zoom + ")";
   };
-  const resetZoom = () => {
+  const fitImage = () => {
+    if (!image.naturalWidth || !viewport.clientWidth || !viewport.clientHeight) return;
+    const fit = Math.min(viewport.clientWidth / image.naturalWidth, viewport.clientHeight / image.naturalHeight);
+    baseWidth = image.naturalWidth * fit;
+    baseHeight = image.naturalHeight * fit;
     zoom = 1;
-    viewport.scrollTop = 0;
-    viewport.scrollLeft = 0;
-    applyZoom();
+    offsetX = (viewport.clientWidth - baseWidth) / 2;
+    offsetY = (viewport.clientHeight - baseHeight) / 2;
+    paintImage();
   };
   const distanceBetween = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+  const zoomAt = (nextZoom, focalX, focalY) => {
+    const imageX = (focalX - offsetX) / zoom;
+    const imageY = (focalY - offsetY) / zoom;
+    zoom = Math.max(1, Math.min(8, nextZoom));
+    offsetX = focalX - imageX * zoom;
+    offsetY = focalY - imageY * zoom;
+    clampOffsets();
+    paintImage();
+  };
+  const resetZoom = () => fitImage();
+
   viewport.addEventListener("pointerdown", event => {
     if (event.pointerType === "mouse" && event.button !== 0) return;
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    event.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+    pointers.set(event.pointerId, { x: event.clientX - rect.left, y: event.clientY - rect.top });
     try { viewport.setPointerCapture(event.pointerId); } catch (_) {}
     if (pointers.size === 2) {
       const pair = Array.from(pointers.values());
       lastPinchDistance = distanceBetween(pair[0], pair[1]);
-      lastPointer = null;
     } else if (pointers.size === 1) {
-      lastPointer = { x: event.clientX, y: event.clientY };
+      const now = Date.now();
+      if (now - lastTapTime < 320) {
+        const point = Array.from(pointers.values())[0];
+        zoomAt(zoom > 1 ? 1 : 2.5, point.x, point.y);
+        pointers.clear();
+        lastPinchDistance = 0;
+        lastTapTime = 0;
+        return;
+      }
+      lastTapTime = now;
     }
   });
+
   viewport.addEventListener("pointermove", event => {
     if (!pointers.has(event.pointerId)) return;
+    event.preventDefault();
+    const rect = viewport.getBoundingClientRect();
+    const point = { x: event.clientX - rect.left, y: event.clientY - rect.top };
     const previous = pointers.get(event.pointerId);
-    pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+    pointers.set(event.pointerId, point);
     if (pointers.size >= 2) {
       const pair = Array.from(pointers.values());
       const distance = distanceBetween(pair[0], pair[1]);
       if (lastPinchDistance > 0 && distance > 0) {
-        const midpointX = (pair[0].x + pair[1].x) / 2;
-        const midpointY = (pair[0].y + pair[1].y) / 2;
-        const rect = viewport.getBoundingClientRect();
-        const oldZoom = zoom;
-        zoom = Math.max(1, Math.min(5, zoom * (distance / lastPinchDistance)));
-        if (zoom !== oldZoom) {
-          const ratio = zoom / oldZoom;
-          const focalX = midpointX - rect.left + viewport.scrollLeft;
-          const focalY = midpointY - rect.top + viewport.scrollTop;
-          applyZoom();
-          viewport.scrollLeft = focalX * ratio - (midpointX - rect.left);
-          viewport.scrollTop = focalY * ratio - (midpointY - rect.top);
-        }
+        zoomAt(zoom * (distance / lastPinchDistance),
+          (pair[0].x + pair[1].x) / 2,
+          (pair[0].y + pair[1].y) / 2);
       }
       lastPinchDistance = distance;
-    } else if (lastPointer && zoom > 1) {
-      viewport.scrollLeft -= event.clientX - lastPointer.x;
-      viewport.scrollTop -= event.clientY - lastPointer.y;
+    } else if (zoom > 1) {
+      offsetX += point.x - previous.x;
+      offsetY += point.y - previous.y;
+      clampOffsets();
+      paintImage();
     }
-    lastPointer = { x: event.clientX, y: event.clientY };
   });
+
   const endPointer = event => {
     pointers.delete(event.pointerId);
     lastPinchDistance = 0;
-    lastPointer = pointers.size === 1 ? Array.from(pointers.values())[0] : null;
   };
   viewport.addEventListener("pointerup", endPointer);
   viewport.addEventListener("pointercancel", endPointer);
+  viewport.addEventListener("lostpointercapture", endPointer);
   overlay.querySelector("[data-preview-close]").addEventListener("click", () => {
     if (overlay.dataset.historyOpen === "true") history.back();
     else closeBankImagePreview();
