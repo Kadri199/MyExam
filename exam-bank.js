@@ -1,6 +1,6 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import {
-  getFirestore, collection, addDoc, deleteDoc, doc,
+  getFirestore, collection, addDoc, deleteDoc, doc, getDoc, setDoc,
   onSnapshot, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
@@ -66,6 +66,33 @@ function openBankImagePreview(photoId, filename) {
   overlay.querySelector("[data-preview-save]").onclick = () => saveBankImage(photoId, overlay.dataset.filename, overlay);
 }
 
+function getExamBankKey(photo) {
+  const normalizedTitle = String(photo.title || "فرض أو اختبار").trim().toLocaleLowerCase("ar");
+  const source = String(photo.trimester || "") + "|" + normalizedTitle;
+  let hash = 2166136261;
+  for (let i = 0; i < source.length; i++) {
+    hash ^= source.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return String(photo.trimester || "term1") + "_" + (hash >>> 0).toString(36);
+}
+
+async function recordExamBankDownload(photo) {
+  const user = auth.currentUser;
+  if (!user || user.isAnonymous || user.email?.trim().toLowerCase() === "afterdark706@gmail.com") return;
+  const bankKey = getExamBankKey(photo);
+  const downloadRef = doc(db, "examBankDownloads", user.uid + "__" + bankKey);
+  const existing = await getDoc(downloadRef);
+  if (existing.exists()) return;
+  await setDoc(downloadRef, {
+    studentUid: user.uid,
+    bankKey,
+    bankTitle: String(photo.title || "فرض أو اختبار").trim().slice(0, 120),
+    trimester: photo.trimester || "term1",
+    downloadedAt: serverTimestamp()
+  });
+}
+
 async function saveBankImage(photoId, filename, overlay) {
   const photo = allPhotos.find(item => item.id === photoId);
   if (!photo?.imageData) {
@@ -125,6 +152,9 @@ async function saveBankImage(photoId, filename, overlay) {
       setTimeout(() => URL.revokeObjectURL(url), 60000);
       status.textContent = "بدأ تنزيل الصورة.";
     }
+    // Keep one permanent record per pupil and exam-bank title, regardless of how many photos they save.
+    try { await recordExamBankDownload(photo); }
+    catch (trackingError) { console.warn("Exam-bank download tracking failed:", trackingError); }
   } catch (error) {
     if (error?.name !== "AbortError") {
       console.error("Exam bank image save error:", error);
