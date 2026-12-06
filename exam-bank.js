@@ -169,7 +169,7 @@ function ensureBankImagePreview() {
   window.addEventListener("popstate", () => {
     if (bankImagePreview?.style.display === "flex") closeBankImagePreview();
   });
-  window.addEventListener("resize", applyZoom);
+  window.addEventListener("resize", resetZoom);
   image.addEventListener("load", resetZoom);
   overlay._resetZoom = resetZoom;
   bankImagePreview = overlay;
