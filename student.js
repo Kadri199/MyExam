@@ -576,17 +576,38 @@ async function openStudentProfile() {
         <p id="revisionSubmitStatus" class="muted small" aria-live="polite"></p>
       </div>`;
 
-    const classSnap = await getDocs(query(
-      collection(db, "publicRankings"),
-      where("studentClass", "==", studentClass)
-    ));
-    const classRecords = classSnap.docs.map(d => ({ id: d.id, ...d.data() }));
-    const historyItems = classRecords.filter(item =>
-      item.studentUid === user.uid || item.id === user.uid || item.id.startsWith(user.uid + "__")
-    );
-    if (ownResult.exists() && !historyItems.some(item => item.id === ownResult.id)) {
-      historyItems.push({ id: ownResult.id, ...ownResult.data() });
+    // Load this pupil's complete Wazifa history directly by UID. Filtering
+    // only by studentClass could hide older ranking records when their class
+    // field is missing or differs from the current profile.
+    const [classSnap, personalRankingsSnap, legacyOwnRankingSnap] = await Promise.all([
+      getDocs(query(
+        collection(db, "publicRankings"),
+        where("studentClass", "==", studentClass)
+      )),
+      getDocs(query(
+        collection(db, "publicRankings"),
+        where("studentUid", "==", user.uid)
+      )),
+      getDoc(doc(db, "publicRankings", user.uid))
+    ]);
+    const historyById = new Map();
+    for (const rankingDoc of [...classSnap.docs, ...personalRankingsSnap.docs]) {
+      const data = rankingDoc.data();
+      if (data.studentUid === user.uid || rankingDoc.id === user.uid ||
+          rankingDoc.id.startsWith(user.uid + "__")) {
+        historyById.set(rankingDoc.id, { id: rankingDoc.id, ...data });
+      }
     }
+    if (legacyOwnRankingSnap.exists()) {
+      historyById.set(legacyOwnRankingSnap.id, {
+        id: legacyOwnRankingSnap.id,
+        ...legacyOwnRankingSnap.data()
+      });
+    }
+    if (ownResult.exists()) {
+      historyById.set(ownResult.id, { id: ownResult.id, ...ownResult.data() });
+    }
+    const historyItems = [...historyById.values()];
     const allHistoryItems = [
       ...historyItems.map(item => ({ ...item, isRevision: false })),
       ...revisionHistoryItems
