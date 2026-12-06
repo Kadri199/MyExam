@@ -126,12 +126,14 @@ async function saveBankImage(photoId, filename, overlay) {
           files: [file]
         });
         shared = true;
+        if (imageWindow && !imageWindow.closed) imageWindow.close();
         status.textContent = "تم فتح قائمة المشاركة.";
       }
     } catch (shareError) {
       if (shareError?.name !== "AbortError") {
         console.warn("Browser share unavailable; opening image for manual save:", shareError);
       } else {
+        if (imageWindow && !imageWindow.closed) imageWindow.close();
         status.textContent = "تم إلغاء المشاركة.";
       }
     }
