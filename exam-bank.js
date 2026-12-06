@@ -128,19 +128,34 @@ async function saveBankImage(photoId, filename, overlay) {
         reader.onerror = () => reject(new Error("تعذرت قراءة الصورة."));
         reader.readAsDataURL(blob);
       });
-      const saved = await Filesystem.writeFile({
-        path: "Kadri_Class/" + (filename || "exam-image.jpg"),
-        data: base64,
-        directory: Directory.Cache,
-        recursive: true
-      });
-      await Share.share({
-        title: filename || "صورة الاختبار",
-        text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
-        url: saved.uri,
-        dialogTitle: "حفظ أو مشاركة الصورة"
-      });
-      status.textContent = "اختر تطبيقاً مناسباً لحفظ الصورة من قائمة المشاركة.";
+      try {
+        const saved = await Filesystem.writeFile({
+          path: "Kadri_Class/" + (filename || "exam-image.jpg"),
+          data: base64,
+          directory: Directory.Cache,
+          recursive: true
+        });
+        await Share.share({
+          title: filename || "صورة الاختبار",
+          text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
+          url: saved.uri,
+          dialogTitle: "حفظ أو مشاركة الصورة"
+        });
+        status.textContent = "اختر تطبيقاً مناسباً لحفظ الصورة من قائمة المشاركة.";
+      } catch (filesystemError) {
+        // Some installed APK builds lack the native Filesystem plugin. Offer the image
+        // directly through Android's share sheet instead of failing the download flow.
+        if (!/not implemented|unimplemented/i.test(String(filesystemError?.message || filesystemError))) {
+          throw filesystemError;
+        }
+        await Share.share({
+          title: filename || "صورة الاختبار",
+          text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
+          url: photo.imageData,
+          dialogTitle: "حفظ أو مشاركة الصورة"
+        });
+        status.textContent = "اختر تطبيقاً مناسباً لحفظ الصورة من قائمة المشاركة.";
+      }
     } else {
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
