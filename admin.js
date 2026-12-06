@@ -133,11 +133,12 @@ onAuthStateChanged(auth, async user => {
 });
 
 async function loadAll() {
-  // Load only the essential dashboard data at sign-in.
+  // Load the main dashboard and published revision grading list at sign-in.
   // Large account and announcement collections are fetched when their
   // sections are first opened, keeping the teacher dashboard responsive.
   await loadActiveTest();
   await loadResults();
+  await loadRevisionSubmissions();
 }
 
 // Load secondary collections only when the teacher opens their section.
