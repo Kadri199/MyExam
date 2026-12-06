@@ -128,10 +128,11 @@ service cloud.firestore {
         && request.resource.data.revisionId is string;
       allow read: if isTeacher()
         || (isStudent() && resource.data.studentUid == request.auth.uid);
-      allow update: if isStudent()
-        && resource.data.studentUid == request.auth.uid
-        && request.resource.data.studentUid == request.auth.uid
-        && request.resource.data.revisionId == resource.data.revisionId;
+      allow update: if isTeacher()
+        || (isStudent()
+          && resource.data.studentUid == request.auth.uid
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.revisionId == resource.data.revisionId);
       allow delete: if isTeacher();
 
       match /answers/{answerId} {
