@@ -144,6 +144,13 @@ function renderPublicGallery() {
   const photos = allPhotos.filter(photo => photo.trimester === selectedTerm)
     .sort((a, b) => (b.createdAt?.toMillis?.() || 0) - (a.createdAt?.toMillis?.() || 0));
 
+  // Sort image filenames naturally so photo1, photo2, photo10 appear in numeric order.
+  const filenameCollator = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
+  const sortPhotosByFilename = items => items.sort((a, b) =>
+    filenameCollator.compare(String(a.fileName || ""), String(b.fileName || "")) ||
+    (a.createdAt?.toMillis?.() || 0) - (b.createdAt?.toMillis?.() || 0)
+  );
+
   document.querySelectorAll("[data-bank-term]").forEach(button => {
     const active = button.dataset.bankTerm === selectedTerm;
     button.style.background = active ? "#173b67" : "";
@@ -170,6 +177,7 @@ function renderPublicGallery() {
   });
 
   gallery.innerHTML = Array.from(groups.entries()).map(([titleKey, groupPhotos], groupIndex) => {
+    sortPhotosByFilename(groupPhotos);
     const first = groupPhotos[0];
     const safeTitle = escapeHtml(first.title || "فرض أو اختبار");
     const safeDate = escapeHtml(formatDate(groupPhotos[0].groupCreatedAt || groupPhotos[0].createdAt));
@@ -247,6 +255,7 @@ function renderAdminList() {
   });
 
   list.innerHTML = Array.from(groups.entries()).map(([key, groupPhotos], groupIndex) => {
+    sortPhotosByFilename(groupPhotos);
     const title = escapeHtml(groupPhotos[0].title || "فرض أو اختبار");
     const contentId = "bank-admin-group-" + groupIndex;
     const items = groupPhotos.map((photo, index) =>
