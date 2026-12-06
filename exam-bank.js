@@ -143,68 +143,6 @@ async function recordExamBankDownload(photo) {
   });
 }
 
-async function saveBankImage(photoId, filename, overlay) {
-  const photo = allPhotos.find(item => item.id === photoId);
-  if (!photo?.imageData) {
-    alert("تعذر العثور على الصورة. حدّث الصفحة وحاول مجدداً.");
-    return;
-  }
-  const button = overlay.querySelector("[data-preview-save]");
-  const status = overlay.querySelector("[data-preview-status]");
-  const original = button.textContent;
-  button.disabled = true;
-  button.textContent = "جارٍ تجهيز الصورة...";
-  status.textContent = "";
-
-  try {
-    const response = await fetch(photo.imageData);
-    if (!response.ok) throw new Error("تعذر تجهيز ملف الصورة.");
-    const blob = await response.blob();
-    const safeFilename = (filename || "exam-image.jpg").replace(/[\\/:*?"<>|]/g, "-");
-    const file = new File([blob], safeFilename, { type: blob.type || "image/jpeg" });
-
-    if (navigator.share && navigator.canShare?.({ files: [file] })) {
-      try {
-        await navigator.share({
-          title: safeFilename,
-          text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
-          files: [file]
-        });
-        status.textContent = "تم فتح قائمة المشاركة. يمكنك العودة إلى الصورة من زر الرجوع.";
-      } catch (shareError) {
-        if (shareError?.name === "AbortError") {
-          status.textContent = "تم إلغاء المشاركة. يمكنك الضغط مطولاً على الصورة لحفظها.";
-        } else {
-          console.warn("Browser share failed; keeping image preview open:", shareError);
-          status.textContent = "تعذرت المشاركة. اضغط مطولاً على الصورة واختر حفظ الصورة.";
-        }
-      }
-    } else {
-      // Do not open a new tab: Android WebView may hand it to an external
-      // browser and leave the pupil with a blank page and no in-app back path.
-      const imageUrl = URL.createObjectURL(blob);
-      const link = document.createElement("a");
-      link.href = imageUrl;
-      link.download = safeFilename;
-      link.style.display = "none";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      setTimeout(() => URL.revokeObjectURL(imageUrl), 60 * 1000);
-      status.textContent = "إذا لم يبدأ التنزيل، اضغط مطولاً على الصورة أعلاه واختر «حفظ الصورة».";
-    }
-
-    try { await recordExamBankDownload(photo); }
-    catch (trackingError) { console.warn("Exam-bank download tracking failed:", trackingError); }
-  } catch (error) {
-    console.error("Exam bank image save error:", error);
-    status.textContent = "تعذر تجهيز الصورة. حاول مجدداً.";
-    alert("تعذر حفظ الصورة: " + (error.message || "خطأ غير معروف"));
-  } finally {
-    button.disabled = false;
-    button.textContent = original;
-  }
-}
 
 function renderPublicGallery() {
   const gallery = $("bankGallery");
@@ -269,7 +207,7 @@ function renderPublicGallery() {
       count + ' صورة' + (safeDate ? ' • أحدث إضافة: ' + safeDate : '') + '</small></span><span data-group-arrow>＋</span></button>' +
       '<div data-group-content hidden style="padding:4px 8px 0;">' + images + '</div></article>';
   }).join("");
-  // Open a screen-fitted preview; save through native Share on Android and Blob download on web.
+  // Open a mobile-friendly full-screen viewer with zoom and scrolling.
   gallery.querySelectorAll("[data-bank-download]").forEach(button => {
     button.addEventListener("click", () => openBankImagePreview(button.dataset.bankDownload, button.dataset.bankFilename));
   });
