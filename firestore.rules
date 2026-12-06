@@ -184,7 +184,7 @@ service cloud.firestore {
         && request.resource.data.imagesCount == 1
         && request.resource.data.handwrittenMark == null;
       allow read: if isTeacher()
-        || (isStudent() && resource.data.studentUid == request.auth.uid);
+        || (isStudent() && downloadId.matches("^" + request.auth.uid + "__.*$"));
       allow update, delete: if isTeacher();
 
       match /images/{imageId} {
