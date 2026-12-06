@@ -48,19 +48,20 @@ async function loadRevision(){
  if(!profileSnap.exists())throw new Error("لم يتم العثور على ملفك الشخصي.");
  profile=profileSnap.data();
  let title="مراجعة الاختبار", exercises=[];
- if(revisionId==="revision-legacy"){
+ const revisionSnap=revisionId==="revision-legacy"?null:await getDoc(doc(db,"examRevisions",revisionId));
+ if(revisionSnap && revisionSnap.exists()){
+  if(revisionSnap.data().published===false)throw new Error("المراجعة غير منشورة حالياً.");
+  title=revisionSnap.data().title||title;
+  const docs=await Promise.all([1,2].map(n=>getDoc(doc(db,"examRevisions",revisionId,"exercises","exercise"+n))));
+  exercises=docs.map(d=>d.exists()?d.data().imageData:"");
+ }else{
   const snap=await getDoc(doc(db,"settings","examRevision"));
   if(!snap.exists())throw new Error("المراجعة غير موجودة.");
   const data=snap.data();
-  const item=Array.isArray(data.revisions)?data.revisions.find(x=>x.id===revisionId):data;
+  const items=Array.isArray(data.revisions)?data.revisions:[{id:"revision-legacy",title:data.title,exercises:data.exercises,published:data.published}];
+  const item=items.find(x=>x.id===revisionId);
   if(!item||item.published===false||!Array.isArray(item.exercises))throw new Error("المراجعة غير منشورة حالياً.");
   title=item.title||title;exercises=item.exercises;
- }else{
-  const snap=await getDoc(doc(db,"examRevisions",revisionId));
-  if(!snap.exists()||snap.data().published===false)throw new Error("المراجعة غير موجودة أو غير منشورة.");
-  title=snap.data().title||title;
-  const docs=await Promise.all([1,2].map(n=>getDoc(doc(db,"examRevisions",revisionId,"exercises","exercise"+n))));
-  exercises=docs.map(d=>d.exists()?d.data().imageData:"");
  }
  if(exercises.length!==2||!exercises[0]||!exercises[1])throw new Error("صور التمارين غير مكتملة.");
  const submissionId=currentUser.uid+"__"+revisionId;
