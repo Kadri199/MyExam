@@ -72,6 +72,13 @@ async function deleteRevision(revisionId) {
   if (!item) return;
   if (!confirm("حذف مراجعة «" + (item.title || "مراجعة الاختبار") + "» نهائياً؟ سيتم حذف صور التمرينين ومحاولات التلاميذ وعلاماتها المرتبطة بها.")) return;
   try {
+    const submissionDocs = await getDocs(collection(db, "examRevisionSubmissions"));
+    const relatedSubmissions = submissionDocs.docs.filter(d => d.data().revisionId === revisionId);
+    for (const submission of relatedSubmissions) {
+      const answerDocs = await getDocs(collection(db, "examRevisionSubmissions", submission.id, "answers"));
+      for (const answer of answerDocs.docs) await deleteDoc(answer.ref);
+      await deleteDoc(submission.ref);
+    }
     if (item.legacy) {
       const legacyRef = doc(db, "settings", "examRevision");
       const legacySnap = await getDoc(legacyRef);
@@ -84,13 +91,6 @@ async function deleteRevision(revisionId) {
         }
       }
     } else {
-      const answerDocs = await getDocs(collection(db, "examRevisionSubmissions"));
-      const related = answerDocs.docs.filter(d => d.data().revisionId === revisionId);
-      for (const submission of related) {
-        const subAnswers = await getDocs(collection(db, "examRevisionSubmissions", submission.id, "answers"));
-        for (const answer of subAnswers.docs) await deleteDoc(answer.ref);
-        await deleteDoc(submission.ref);
-      }
       for (let n=1;n<=2;n++) await deleteDoc(doc(db, "examRevisions", revisionId, "exercises", "exercise"+n));
       await deleteDoc(doc(db, "examRevisions", revisionId));
     }
