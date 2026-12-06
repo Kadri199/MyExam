@@ -760,10 +760,39 @@ watchHomeAnnouncements();
     document.querySelectorAll("[data-open-revision]").forEach(button => {
       button.onclick = () => {
         const revisionId = button.dataset.openRevision;
+        const details = $("revisionDetails-" + revisionId);
+        if (!details) return;
         activeRevisionDraft = { revisionId, exercise1Image: null };
-        $("revisionDetails-" + revisionId).hidden = false;
+        const placeholder = document.createComment("revision-workspace-placeholder");
+        details.parentNode.insertBefore(placeholder, details);
+        const workspace = document.createElement("section");
+        workspace.id = "revisionWorkspace";
+        workspace.style.cssText = "position:fixed;inset:0;z-index:10000;overflow-y:auto;background:#f1f5f9;padding:16px;box-sizing:border-box;";
+        workspace.innerHTML = `
+          <div style="max-width:850px;margin:0 auto;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;background:#173b67;color:white;padding:14px 16px;border-radius:12px;margin-bottom:14px;">
+              <strong>${esc(button.closest("article")?.querySelector("strong")?.textContent || "مراجعة الاختبار")}</strong>
+              <button type="button" id="closeRevisionWorkspace" class="secondary" style="white-space:nowrap;">✕ خروج</button>
+            </div>
+            <div id="revisionWorkspaceContent" class="panel" style="max-width:100%;margin:0 auto;"></div>
+          </div>`;
+        document.body.appendChild(workspace);
+        $("revisionWorkspaceContent").appendChild(details);
+        details.hidden = false;
         $("revisionStep1-" + revisionId).hidden = false;
         $("revisionStep2-" + revisionId).hidden = true;
+        document.body.style.overflow = "hidden";
+        $("closeRevisionWorkspace").onclick = () => {
+          placeholder.parentNode?.insertBefore(details, placeholder);
+          placeholder.remove();
+          workspace.remove();
+          document.body.style.overflow = "";
+          $("studentProfileCard").classList.remove("hidden");
+          activeRevisionDraft = null;
+        };
+        $("studentProfileCard").classList.add("hidden");
+        $("startCard").classList.add("hidden");
+        $("rankingCard").classList.add("hidden");
       };
     });
     document.querySelectorAll("[data-next-revision]").forEach(button => {
@@ -823,6 +852,8 @@ watchHomeAnnouncements();
           await batch.commit();
           activeRevisionDraft = null;
           status.textContent = "تم إرسال حلّي التمرينين بنجاح إلى الأستاذ.";
+          document.getElementById("revisionWorkspace")?.remove();
+          document.body.style.overflow = "";
           await openStudentProfile();
         } catch (error) {
           console.error("Revision submission error:", error);
