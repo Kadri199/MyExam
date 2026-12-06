@@ -626,79 +626,6 @@ async function openStudentProfile() {
         </table>
       </div>` : '<p class="muted">لم تنجز أي وظيفة أو مراجعة بعد.</p>';
 
-    let classmates = [];
-    let classRankingHtml = "";
-    if (publishedTestId) {
-      classmates = classRecords.filter(item => (item.testId || "wazifa2") === publishedTestId);
-      classmates.sort(sortByFinalScore);
-
-      if (classmates.length) {
-        let rankingRows = "";
-        classmates.forEach((item, index) => {
-          const position = index + 1;
-          const medal = position <= 3 ? getRankMedal(position) : position;
-          const mcq = Number(item.score || 0);
-          const manual = item.handwrittenMark;
-          const finalMark = manual == null || manual === ""
-            ? "—"
-            : (mcq + Number(manual)).toFixed(2);
-          const isMe = item.studentUid === user.uid
-            || item.id === user.uid + "__" + publishedTestId
-            || item.id === user.uid;
-          rankingRows += `
-            <tr style="${isMe ? "background:#eff6ff;font-weight:bold;" : ""}">
-              <td style="padding:9px;text-align:center;">${medal}</td>
-              <td style="padding:9px;">${esc(item.name || "تلميذ")}${isMe ? " (أنت)" : ""}</td>
-              <td style="padding:9px;text-align:center;direction:ltr;">${mcq} /16</td>
-              <td style="padding:9px;text-align:center;direction:ltr;">${finalMark} /20</td>
-            </tr>`;
-        });
-        classRankingHtml = `
-          <div class="profile-result" style="margin:14px 0;overflow-x:auto;">
-            <h3>🏆 ترتيب التلاميذ في القسم</h3>
-            <table style="width:100%;border-collapse:collapse;text-align:right;">
-              <thead><tr style="background:#f1f5f9;">
-                <th style="padding:9px;text-align:center;">الترتيب</th>
-                <th style="padding:9px;">اسم التلميذ</th>
-                <th style="padding:9px;text-align:center;">العلامة /16</th>
-                <th style="padding:9px;text-align:center;">العلامة النهائية /20</th>
-              </tr></thead>
-              <tbody>${rankingRows}</tbody>
-            </table>
-          </div>`;
-      } else {
-        classRankingHtml = '<p class="muted">لم تُسجّل نتائج في القسم لهذه الوظيفة بعد.</p>';
-      }
-    }
-
-    if (ownResult.exists()) {
-      const data = ownResult.data();
-      const final = getFinalScore(data);
-
-      let previous = null;
-      let rankNumber = 0;
-      let rank = "—";
-      classmates.forEach((item, index) => {
-        const score = getRankingScore(item);
-        if (score !== previous) {
-          rankNumber = index + 1;
-          previous = score;
-        }
-        if (item.studentUid === user.uid || item.id === user.uid + "__" + publishedTestId || item.id === user.uid) {
-          rank = rankNumber;
-        }
-      });
-
-      const mcq = Number(data.score || 0);
-      const manual = data.handwrittenMark;
-      resultHtml += `
-        <div class="profile-result" style="margin-top:10px;">
-          <h3>ترتيبك في الوظيفة النشطة</h3>
-          <p>علامتك في هذه الوظيفة: <strong>${final === null ? "بانتظار تصحيح السؤال التطبيقي" : final.toFixed(2) + " / 20"}</strong></p>
-          <p>ترتيبك في القسم: <strong>${rank} ${typeof rank === "number" && rank <= 3 ? getRankMedal(rank) : ""}</strong> ${final === null ? '<small>(ترتيب مؤقت حسب علامة الاختيار من متعدد)</small>' : ""}</p>
-          <p>الجائزة: <strong>${typeof rank === "number" ? (getRankMedal(rank) || "لا توجد ميدالية حالياً") : "بانتظار ترتيبك"}</strong></p>
-        </div>`;
-    }
 
     let announcementsHtml = '<div style="border:2px solid #dc2626;background:#fff1f2;color:#b91c1c;border-radius:12px;padding:14px;margin:12px 0;"><strong>لا توجد إشعارات جديدة من الأستاذ.</strong></div>';
     try {
@@ -749,7 +676,6 @@ async function openStudentProfile() {
       <h3>📖 سجل الوظائف والمراجعات المنجزة</h3>
       ${resultHtml}
       <div id="profileExamNotice" class="notice hidden" role="alert" aria-live="polite" style="margin:16px 0;"></div>
-      ${classRankingHtml}
       <button id="studentLogoutBtn" class="secondary" type="button" style="width:100%;margin-top:18px;border:2px solid #b45353;color:#9b2c2c;">تسجيل الخروج</button>
     `;
     $("studentProfileCard").scrollIntoView({ behavior: "smooth", block: "start" });
