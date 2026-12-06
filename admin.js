@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 
 import {
   getFirestore, doc, getDoc, setDoc,
-  collection, getDocs, query, orderBy, where, deleteDoc, limit,
+  collection, getDocs, query, orderBy, where, deleteDoc, limit, onSnapshot,
   updateDoc, deleteField, serverTimestamp
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
@@ -1065,6 +1065,25 @@ async function deleteStudentAccount(uid, button) {
 
 $("studentPinSearch").addEventListener("input", renderStudentPins);
 $("refreshStudentPinsBtn").onclick = loadStudentPins;
+
+// Keep the completion star in sync when a bank photo is added/deleted or
+// when a pupil opens a photo. Deleted banks no longer have current photos,
+// so their old view markers cannot keep the star visible.
+let bankStarRefreshTimer = null;
+const refreshBankCompletionStars = () => {
+  if (!studentPinsLoaded || !$("studentPinsPanel")?.open) return;
+  if (bankStarRefreshTimer) clearTimeout(bankStarRefreshTimer);
+  bankStarRefreshTimer = window.setTimeout(() => {
+    bankStarRefreshTimer = null;
+    loadStudentPins();
+  }, 350);
+};
+onSnapshot(collection(db, "examBank"), refreshBankCompletionStars, error => {
+  console.warn("Exam-bank star refresh listener:", error);
+});
+onSnapshot(collection(db, "examBankDownloads"), refreshBankCompletionStars, error => {
+  console.warn("Exam-bank download star refresh listener:", error);
+});
 
 function renderClassRanking() {
   const classResults = getRankedResults(
