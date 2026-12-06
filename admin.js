@@ -552,9 +552,10 @@ async function loadRevisionSubmissions() {
   if (!list) return;
   list.innerHTML = '<p class="muted small">جارٍ تحميل مراجعات التلاميذ...</p>';
   try {
-    const [revisionsSnap, submissionsSnap] = await Promise.all([
+    const [revisionsSnap, submissionsSnap, legacySnap] = await Promise.all([
       getDocs(collection(db, "examRevisions")),
-      getDocs(collection(db, "examRevisionSubmissions"))
+      getDocs(collection(db, "examRevisionSubmissions")),
+      getDoc(doc(db, "settings", "examRevision"))
     ]);
     const titles = new Map(revisionsSnap.docs.map(d => [d.id, d.data().title || "مراجعة الاختبار"]));
     const records = [];
@@ -575,6 +576,19 @@ async function loadRevisionSubmissions() {
     const publishedRevisions = revisionsSnap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .filter(revision => revision.published !== false);
+    if (legacySnap.exists()) {
+      const legacy = legacySnap.data();
+      const legacyItems = Array.isArray(legacy.revisions)
+        ? legacy.revisions
+        : (Array.isArray(legacy.exercises) && legacy.exercises.length === 2
+            ? [{ id: "revision-legacy", title: legacy.title, published: legacy.published, exercises: legacy.exercises }]
+            : []);
+      for (const item of legacyItems) {
+        if (item?.id && item.published !== false && !publishedRevisions.some(revision => revision.id === item.id)) {
+          publishedRevisions.push({ ...item, id: item.id, title: item.title || "مراجعة الاختبار" });
+        }
+      }
+    }
     if (!publishedRevisions.length) {
       list.innerHTML = '<p class="muted small">لا توجد مراجعات منشورة حالياً. انشر مراجعة من صفحة «إضافة مراجعة الاختبار» لتظهر هنا.</p>';
       return;
