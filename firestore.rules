@@ -140,7 +140,7 @@ service cloud.firestore {
       match /answers/{answerId} {
         allow create, update: if isStudent()
           && answerId in ['exercise1', 'exercise2']
-          && get(/databases/$(database)/documents/examRevisionSubmissions/$(submissionId)).data.studentUid == request.auth.uid
+          && getAfter(/databases/$(database)/documents/examRevisionSubmissions/$(submissionId)).data.studentUid == request.auth.uid
           && request.resource.data.studentUid == request.auth.uid
           && request.resource.data.exerciseNumber == (answerId == 'exercise1' ? 1 : 2)
           && request.resource.data.imageData is string
