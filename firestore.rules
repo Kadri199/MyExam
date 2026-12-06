@@ -26,12 +26,21 @@ service cloud.firestore {
         && request.resource.data.token is string
         && request.resource.data.token.size() >= 20
         && (isTeacher() == (request.resource.data.role == 'teacher'));
+      // A shared device may be re-registered by the account currently using it.
+      // Keep the token unchanged and bind the new registration to the signed-in account.
       allow update: if request.auth != null
-        && resource.data.uid == request.auth.uid
         && request.resource.data.uid == request.auth.uid
-        && request.resource.data.role == resource.data.role
+        && request.resource.data.role in ['student', 'teacher']
+        && (isTeacher() == (request.resource.data.role == 'teacher'))
         && request.resource.data.platform in ['web', 'android']
-        && request.resource.data.token is string;
+        && request.resource.data.token is string
+        && request.resource.data.token == resource.data.token
+        && request.resource.data.uids == [request.auth.uid]
+        && request.resource.data.roles == [request.resource.data.role]
+        && request.resource.data.registrations is list
+        && request.resource.data.registrations.size() == 1
+        && request.resource.data.registrations[0].uid == request.auth.uid
+        && request.resource.data.registrations[0].role == request.resource.data.role;
       allow read, delete: if request.auth != null
         && (resource.data.uid == request.auth.uid || isTeacher());
     }
