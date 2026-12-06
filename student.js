@@ -775,6 +775,7 @@ watchHomeAnnouncements();
               <button type="button" id="closeRevisionWorkspace" class="secondary" style="white-space:nowrap;">✕ خروج</button>
             </div>
             <div id="revisionWorkspaceContent" class="panel" style="max-width:100%;margin:0 auto;"></div>
+            <p id="revisionWorkspaceStatus" class="muted small" aria-live="polite" style="background:#fff;padding:12px;border-radius:8px;margin-top:12px;"></p>
           </div>`;
         document.body.appendChild(workspace);
         $("revisionWorkspaceContent").appendChild(details);
@@ -798,7 +799,7 @@ watchHomeAnnouncements();
     document.querySelectorAll("[data-next-revision]").forEach(button => {
       button.onclick = async () => {
         const revisionId = button.dataset.nextRevision;
-        const status = $("revisionSubmitStatus");
+        const status = $("revisionWorkspaceStatus") || $("revisionSubmitStatus");
         const file = $("revisionAnswerFile-" + revisionId + "-1")?.files?.[0];
         if (!file) { status.textContent = "أرفق صورة حل التمرين الأول أولاً."; return; }
         button.disabled = true;
@@ -824,7 +825,7 @@ watchHomeAnnouncements();
     document.querySelectorAll("[data-submit-revision]").forEach(button => {
       button.onclick = async () => {
         const revisionId = button.dataset.submitRevision;
-        const status = $("revisionSubmitStatus");
+        const status = $("revisionWorkspaceStatus") || $("revisionSubmitStatus");
         const file = $("revisionAnswerFile-" + revisionId + "-2")?.files?.[0];
         if (!activeRevisionDraft || activeRevisionDraft.revisionId !== revisionId || !activeRevisionDraft.exercise1Image) {
           status.textContent = "ابدأ من التمرين الأول واضغط «التالي» أولاً.";
