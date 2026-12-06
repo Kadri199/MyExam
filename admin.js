@@ -564,7 +564,7 @@ async function loadRevisionSubmissions() {
         getDoc(doc(db, "examRevisionSubmissions", submissionDoc.id, "answers", "exercise" + number))
       ));
       const answerData = answers.map(s => s.exists() ? s.data() : null);
-      if (!answerData.some(answer => answer?.imageData)) continue;
+      if (!answerData.every(answer => answer?.imageData)) continue;
       records.push({ id: submissionDoc.id, ...item, answers: answerData,
         revisionTitle: titles.get(item.revisionId) || item.revisionId || "مراجعة الاختبار" });
     }
