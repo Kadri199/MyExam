@@ -278,11 +278,14 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
-    // A pupil can create one immutable download marker per exam bank.
-    // The document ID is UID + bank key, preventing repeated photos from increasing the count.
+    // A pupil gets one immutable marker per photo opened in an exam bank.
+    // The teacher awards the completion star only after all current bank photos are opened.
     match /examBankDownloads/{downloadId} {
       allow create: if isStudent()
-        && downloadId == request.auth.uid + "__" + request.resource.data.bankKey
+        && request.resource.data.photoId is string
+        && request.resource.data.photoId.size() >= 1
+        && request.resource.data.photoId.size() <= 150
+        && downloadId == request.auth.uid + "__" + request.resource.data.bankKey + "__" + request.resource.data.photoId
         && request.resource.data.studentUid == request.auth.uid
         && request.resource.data.bankKey is string
         && request.resource.data.bankKey.size() >= 1
