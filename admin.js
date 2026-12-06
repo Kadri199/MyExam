@@ -545,6 +545,113 @@ async function exportSelectedExamPdf() {
 }
 
 $("refreshBtn").onclick = loadResults;
+$("refreshRevisionMarksBtn")?.addEventListener("click", loadRevisionSubmissions);
+
+async function loadRevisionSubmissions() {
+  const list = $("revisionMarksList");
+  if (!list) return;
+  list.innerHTML = '<p class="muted small">جارٍ تحميل مراجعات التلاميذ...</p>';
+  try {
+    const [revisionsSnap, submissionsSnap] = await Promise.all([
+      getDocs(collection(db, "examRevisions")),
+      getDocs(collection(db, "examRevisionSubmissions"))
+    ]);
+    const titles = new Map(revisionsSnap.docs.map(d => [d.id, d.data().title || "مراجعة الاختبار"]));
+    const records = [];
+    for (const submissionDoc of submissionsSnap.docs) {
+      const item = submissionDoc.data();
+      const answers = await Promise.all([1, 2].map(number =>
+        getDoc(doc(db, "examRevisionSubmissions", submissionDoc.id, "answers", "exercise" + number))
+      ));
+      const answerData = answers.map(s => s.exists() ? s.data() : null);
+      if (!answerData.some(answer => answer?.imageData)) continue;
+      records.push({ id: submissionDoc.id, ...item, answers: answerData,
+        revisionTitle: titles.get(item.revisionId) || item.revisionId || "مراجعة الاختبار" });
+    }
+    records.sort((a,b) => {
+      const stamp = value => value?.toMillis?.() ?? (value?.seconds ? value.seconds * 1000 : 0);
+      return stamp(b.updatedAt || b.answers.find(Boolean)?.submittedAt) - stamp(a.updatedAt || a.answers.find(Boolean)?.submittedAt);
+    });
+    if (!records.length) {
+      list.innerHTML = '<p class="muted small">لم يرسل أي تلميذ حلول المراجعات بعد.</p>';
+      return;
+    }
+    list.innerHTML = records.map(item => {
+      const m1 = item.exercise1Mark ?? "";
+      const m2 = item.exercise2Mark ?? "";
+      const total = Number.isFinite(Number(m1)) && m1 !== "" && Number.isFinite(Number(m2)) && m2 !== "" ? (Number(m1)+Number(m2)) : null;
+      return `
+        <article style="border:1px solid #cbd5e1;border-radius:12px;padding:14px;margin:12px 0;background:#fff;">
+          <div style="display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <strong>${esc(item.name || "تلميذ")} — ${esc(item.studentClass || "")}</strong>
+            <span class="muted small">${esc(item.revisionTitle)}</span>
+          </div>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;margin-top:12px;">
+            ${[1,2].map(number => {
+              const answer = item.answers[number-1];
+              return `<div style="border:1px solid #e2e8f0;border-radius:10px;padding:10px;">
+                <strong>حل التمرين ${number} — /10</strong>
+                ${answer?.imageData ? `<img src="${answer.imageData}" alt="حل التمرين ${number}" style="display:block;width:100%;max-height:420px;object-fit:contain;margin:8px 0;border-radius:8px;">` : '<p class="muted small">لم يرسل هذا التمرين بعد.</p>'}
+                <label style="display:block;margin-top:8px;">العلامة /10
+                  <input type="number" min="0" max="10" step="0.5" inputmode="decimal" data-revision-mark="${number}" data-submission-id="${esc(item.id)}" value="${number===1?esc(m1):esc(m2)}" style="width:100%;margin-top:5px;">
+                </label>
+              </div>`;
+            }).join("")}
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:12px;">
+            <strong>المجموع: <span data-revision-total="${esc(item.id)}">${total === null ? "—" : total + " /20"}</span></strong>
+            <button type="button" class="primary" data-save-revision-mark="${esc(item.id)}">حفظ العلامات</button>
+          </div>
+        </article>`;
+    }).join("");
+  } catch (error) {
+    console.error("Revision grading load error:", error);
+    list.innerHTML = '<p class="muted small">تعذر تحميل مراجعات التلاميذ: ' + esc(error.message) + '</p>';
+  }
+}
+
+$("revisionMarksList")?.addEventListener("input", event => {
+  const input = event.target.closest("[data-revision-mark]");
+  if (!input) return;
+  const id = input.dataset.submissionId;
+  const card = input.closest("article");
+  const values = [1,2].map(number => card.querySelector('[data-revision-mark="' + number + '"]')?.value ?? "");
+  const total = values.every(value => value !== "" && Number.isFinite(Number(value)) && Number(value)>=0 && Number(value)<=10)
+    ? Number(values[0]) + Number(values[1]) : null;
+  const output = card.querySelector("[data-revision-total]");
+  if (output) output.textContent = total === null ? "—" : total + " /20";
+});
+
+$("revisionMarksList")?.addEventListener("click", async event => {
+  const button = event.target.closest("[data-save-revision-mark]");
+  if (!button) return;
+  const id = button.dataset.saveRevisionMark;
+  const card = button.closest("article");
+  const values = [1,2].map(number => card.querySelector('[data-revision-mark="' + number + '"]')?.value ?? "");
+  if (values.some(value => value === "" || !Number.isFinite(Number(value)) || Number(value)<0 || Number(value)>10)) {
+    notice("أدخل علامة صحيحة بين 0 و10 لكل تمرين قبل الحفظ.");
+    return;
+  }
+  button.disabled = true;
+  button.textContent = "جارٍ الحفظ...";
+  try {
+    const exercise1Mark = Number(values[0]);
+    const exercise2Mark = Number(values[1]);
+    await updateDoc(doc(db, "examRevisionSubmissions", id), {
+      exercise1Mark, exercise2Mark,
+      revisionMark: exercise1Mark + exercise2Mark,
+      gradedAt: serverTimestamp()
+    });
+    button.textContent = "تم الحفظ ✓";
+    const output = card.querySelector("[data-revision-total]");
+    if (output) output.textContent = (exercise1Mark + exercise2Mark) + " /20";
+  } catch (error) {
+    notice("تعذر حفظ علامات المراجعة: " + error.message);
+    button.textContent = "حفظ العلامات";
+  } finally {
+    button.disabled = false;
+  }
+});
 
 function createClassFilters() {
   if ($("classFilters")) return;
@@ -634,6 +741,7 @@ async function loadResults() {
 
     createClassFilters();
     renderClassRanking();
+    await loadRevisionSubmissions();
 
   } catch (error) {
     notice("تعذر تحميل النتائج: " + error.message);
