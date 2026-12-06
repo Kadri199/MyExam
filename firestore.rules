@@ -294,8 +294,32 @@ service cloud.firestore {
         && request.resource.data.bankTitle.size() <= 120
         && request.resource.data.trimester in ['term1', 'term2', 'term3']
         && request.resource.data.downloadedAt == request.time;
+      // Allow pupils to check their own deterministic marker path before
+      // creating it; the document may not exist yet, so resource.data cannot
+      // be used to authorize this lookup.
       allow read: if isTeacher()
-        || (isStudent() && resource.data.studentUid == request.auth.uid);
+        || (isStudent() && downloadId.matches('^' + request.auth.uid + '__.*
+    }
+
+    // Exam bank: everyone can view; only the teacher can upload or delete.
+    match /examBank/{photoId} {
+      allow read: if true;
+      allow create: if isTeacher()
+        && request.resource.data.keys().hasAll([
+          'title', 'trimester', 'imageData', 'fileName', 'createdAt'
+        ])
+        && request.resource.data.trimester in ['term1', 'term2', 'term3']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.imageData is string
+        && request.resource.data.imageData.size() < 800000
+        && request.resource.data.fileName is string;
+      allow update: if false;
+      allow delete: if isTeacher();
+    }
+  }
+}
+));
       allow update, delete: if isTeacher();
     }
 
