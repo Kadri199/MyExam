@@ -939,13 +939,14 @@ function renderStudentPins() {
   $("studentPinsBody").innerHTML = filtered.length
     ? filtered.map(p => `
         <tr>
-          <td>${esc(p.name || "—")}${studentBankDownloadCounts[p.id] ? ` <strong title="حمّل صوراً من ${studentBankDownloadCounts[p.id]} بنك مختلف" style="color:#2563eb;white-space:nowrap;">${"*".repeat(Math.min(studentBankDownloadCounts[p.id], 30))}</strong>` : ""}</td>
+          <td>${esc(p.name || "—")}</td>
+          <td><strong title="${studentBankDownloadCounts[p.id] ? `حمّل صوراً من ${studentBankDownloadCounts[p.id]} بنك مختلف` : "لم يسجل تنزيل صور من بنك الفروض"}" style="color:#2563eb;white-space:nowrap;">${"*".repeat(Math.min(studentBankDownloadCounts[p.id] || 0, 30))}</strong></td>
           <td>${esc(String(p.studentClass || "").replace("Class ", "1م"))}</td>
           <td><strong style="direction:ltr;display:inline-block;">${p.pin ? esc(p.pin) : "غير متوفر — حساب قديم"}</strong></td>
           <td><button type="button" class="danger account-delete-btn" data-delete-student="${esc(p.id)}" title="حذف الحساب" aria-label="حذف حساب ${esc(p.name || "التلميذ")}">🗑️</button></td>
         </tr>
       `).join("")
-    : '<tr><td colspan="4">لا توجد نتائج مطابقة.</td></tr>';
+    : '<tr><td colspan="5">لا توجد نتائج مطابقة.</td></tr>';
   $("studentPinsBody").querySelectorAll("[data-delete-student]").forEach(button => {
     button.addEventListener("click", () => deleteStudentAccount(button.dataset.deleteStudent, button));
   });
