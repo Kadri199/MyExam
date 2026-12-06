@@ -898,9 +898,14 @@ async function loadResults() {
 }
 
 async function loadStudentPins() {
+  const body = $("studentPinsBody");
+  if (!body) return;
+  body.innerHTML = '<tr><td colspan="5">جارٍ تحميل حسابات التلاميذ...</td></tr>';
+
+  // Load the essential pupil profiles first. A failure in the optional
+  // download-statistics collection must never hide names or PINs.
   try {
     const snap = await getDocs(collection(db, "studentProfiles"));
-    studentPinsLoaded = true;
     const timestampValue = value => {
       if (!value) return 0;
       if (typeof value.toMillis === "function") return value.toMillis();
@@ -913,20 +918,28 @@ async function loadStudentPins() {
     studentProfiles = snap.docs
       .map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => timestampValue(b.createdAt) - timestampValue(a.createdAt));
-    // One document is stored per pupil per distinct bank, so this count is the number of banks visited.
+    studentPinsLoaded = true;
+  } catch (error) {
+    studentPinsLoaded = false;
+    console.error("Student profiles loading error:", error);
+    body.innerHTML = '<tr><td colspan="5">تعذر تحميل أسماء التلاميذ والرموز: ' + esc(error.message || "تحقق من صلاحيات Firestore") + '</td></tr>';
+    return;
+  }
+
+  // Download counts are supplementary. If their rules deny access, still
+  // render the pupil list and show zero stars rather than failing the panel.
+  studentBankDownloadCounts = {};
+  try {
     const downloadsSnap = await getDocs(collection(db, "examBankDownloads"));
-    studentBankDownloadCounts = {};
     downloadsSnap.docs.forEach(downloadDoc => {
       const record = downloadDoc.data();
       if (!record.studentUid || !record.bankKey) return;
       studentBankDownloadCounts[record.studentUid] = (studentBankDownloadCounts[record.studentUid] || 0) + 1;
     });
-    renderStudentPins();
   } catch (error) {
-    studentPinsLoaded = false;
-    console.error("Student PIN list error:", error);
-    $("studentPinsBody").innerHTML = '<tr><td colspan="4">تعذر تحميل قائمة الرموز. تحقق من صلاحيات قاعدة البيانات.</td></tr>';
+    console.warn("Exam-bank download statistics unavailable; pupil accounts will still be shown:", error);
   }
+  renderStudentPins();
 }
 
 function renderStudentPins() {
