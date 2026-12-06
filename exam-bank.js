@@ -239,11 +239,40 @@ function renderAdminList() {
     return;
   }
 
-  list.innerHTML = photos.map(photo =>
-    '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid #e2eaf5;padding:10px 0;">' +
-    '<span>' + escapeHtml(photo.title || "فرض أو اختبار") + '</span>' +
-    '<button type="button" class="secondary" data-bank-delete="' + escapeHtml(photo.id) + '">حذف</button></div>'
-  ).join("");
+  const groups = new Map();
+  photos.forEach(photo => {
+    const key = String(photo.title || "فرض أو اختبار").trim().toLocaleLowerCase("ar");
+    if (!groups.has(key)) groups.set(key, []);
+    groups.get(key).push(photo);
+  });
+
+  list.innerHTML = Array.from(groups.entries()).map(([key, groupPhotos], groupIndex) => {
+    const title = escapeHtml(groupPhotos[0].title || "فرض أو اختبار");
+    const contentId = "bank-admin-group-" + groupIndex;
+    const items = groupPhotos.map((photo, index) =>
+      '<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;border-top:1px solid #e2eaf5;padding:9px 4px;">' +
+      '<span style="min-width:0;overflow-wrap:anywhere;">' + escapeHtml(photo.fileName || ("الصورة " + (index + 1))) + '</span>' +
+      '<button type="button" class="secondary" data-bank-delete="' + escapeHtml(photo.id) + '">حذف الصورة</button></div>'
+    ).join("");
+
+    return '<article style="border:1px solid #dbe6f3;border-radius:12px;padding:10px;margin:10px 0;background:#fff;">' +
+      '<button type="button" data-bank-admin-group="' + contentId + '" aria-expanded="false" ' +
+      'style="width:100%;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:right;background:#f3f7fd;color:#173b67;padding:12px;border-radius:9px;">' +
+      '<span><strong>' + title + '</strong><small style="display:block;color:#718096;font-weight:400;margin-top:3px;">' + groupPhotos.length + ' صورة</small></span>' +
+      '<span data-admin-group-arrow>＋</span></button>' +
+      '<div id="' + contentId + '" hidden style="padding:4px 8px 0;">' + items + '</div></article>';
+  }).join("");
+
+  list.querySelectorAll("[data-bank-admin-group]").forEach(button => {
+    button.addEventListener("click", () => {
+      const content = list.querySelector("#" + button.dataset.bankAdminGroup);
+      const isOpen = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!isOpen));
+      content.hidden = isOpen;
+      const arrow = button.querySelector("[data-admin-group-arrow]");
+      if (arrow) arrow.textContent = isOpen ? "＋" : "−";
+    });
+  });
 
   list.querySelectorAll("[data-bank-delete]").forEach(button => {
     button.addEventListener("click", async () => {
