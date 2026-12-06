@@ -284,7 +284,7 @@ $("publishAnnouncementBtn").onclick = async () => {
     await setDoc(ref, { title, message, createdAt: serverTimestamp() });
     try {
       await triggerKadriNotification("teacher_announcement", { announcementId: ref.id });
-      status.textContent = "تم نشر الإعلان وإطلاق إشعار التلاميذ.";
+      status.textContent = "تم نشر الإعلان وإحالة طلب الإشعار إلى خدمة الإرسال.";
     } catch (pushError) {
       console.warn("Announcement push trigger failed:", pushError);
       status.textContent = "تم نشر الإعلان، لكن تعذر تشغيل إشعار الهاتف: " + pushError.message;
