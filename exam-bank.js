@@ -26,6 +26,12 @@ function formatDate(value) {
 
 let bankImagePreview = null;
 
+function closeBankImagePreview() {
+  if (!bankImagePreview) return;
+  bankImagePreview.style.display = "none";
+  bankImagePreview.dataset.historyOpen = "false";
+}
+
 function ensureBankImagePreview() {
   if (bankImagePreview) return bankImagePreview;
   const overlay = document.createElement("div");
@@ -34,18 +40,25 @@ function ensureBankImagePreview() {
   overlay.innerHTML = `
     <div style="width:100%;max-width:900px;display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#fff;">
       <strong style="font-size:15px;">معاينة الصورة</strong>
-      <button type="button" data-preview-close style="border:0;border-radius:9px;padding:9px 14px;background:#fff;color:#173b67;font-weight:800;">إغلاق ✕</button>
+      <button type="button" data-preview-close style="border:0;border-radius:9px;padding:9px 14px;background:#fff;color:#173b67;font-weight:800;">رجوع إلى بنك الصور ←</button>
     </div>
-    <img data-preview-image alt="صورة من بنك الفروض" style="display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 150px);object-fit:contain;background:#fff;border-radius:8px;">
+    <img data-preview-image alt="صورة من بنك الفروض — اضغط مطولاً لحفظها" style="display:block;width:auto;height:auto;max-width:100%;max-height:calc(100dvh - 150px);object-fit:contain;background:#fff;border-radius:8px;touch-action:pan-y;">
     <button type="button" data-preview-save style="margin-top:12px;border:0;border-radius:10px;padding:12px 20px;background:#2563eb;color:#fff;font-weight:800;font-size:15px;">⬇ حفظ / مشاركة الصورة</button>
     <p data-preview-status style="margin:8px 0 0;color:#e2e8f0;font-size:12px;text-align:center;"></p>
   `;
   document.body.appendChild(overlay);
   overlay.querySelector("[data-preview-close]").addEventListener("click", () => {
-    overlay.style.display = "none";
+    if (overlay.dataset.historyOpen === "true") history.back();
+    else closeBankImagePreview();
   });
   overlay.addEventListener("click", event => {
-    if (event.target === overlay) overlay.style.display = "none";
+    if (event.target === overlay) {
+      if (overlay.dataset.historyOpen === "true") history.back();
+      else closeBankImagePreview();
+    }
+  });
+  window.addEventListener("popstate", () => {
+    if (bankImagePreview?.style.display === "flex") closeBankImagePreview();
   });
   bankImagePreview = overlay;
   return overlay;
@@ -61,8 +74,12 @@ function openBankImagePreview(photoId, filename) {
   overlay.dataset.photoId = photoId;
   overlay.dataset.filename = filename || "exam-image.jpg";
   overlay.querySelector("[data-preview-image]").src = photo.imageData;
-  overlay.querySelector("[data-preview-status]").textContent = "";
+  overlay.querySelector("[data-preview-status]").textContent = "اضغط مطولاً على الصورة لحفظها، أو استخدم زر المشاركة.";
   overlay.style.display = "flex";
+  if (overlay.dataset.historyOpen !== "true") {
+    history.pushState({ bankImagePreview: true }, "");
+    overlay.dataset.historyOpen = "true";
+  }
   overlay.querySelector("[data-preview-save]").onclick = () => saveBankImage(photoId, overlay.dataset.filename, overlay);
 }
 
@@ -106,62 +123,47 @@ async function saveBankImage(photoId, filename, overlay) {
   button.textContent = "جارٍ تجهيز الصورة...";
   status.textContent = "";
 
-  // Open a blank tab immediately from the user's tap. If native sharing is
-  // unavailable, this tab displays the image so Android users can long-press it.
-  const imageWindow = window.open("about:blank", "_blank");
   try {
     const response = await fetch(photo.imageData);
     if (!response.ok) throw new Error("تعذر تجهيز ملف الصورة.");
     const blob = await response.blob();
-    const safeFilename = filename || "exam-image.jpg";
+    const safeFilename = (filename || "exam-image.jpg").replace(/[\\/:*?"<>|]/g, "-");
     const file = new File([blob], safeFilename, { type: blob.type || "image/jpeg" });
 
-    // Prefer the browser's built-in Web Share API; no Capacitor plugin required.
-    let shared = false;
-    try {
-      if (navigator.share && navigator.canShare?.({ files: [file] })) {
+    if (navigator.share && navigator.canShare?.({ files: [file] })) {
+      try {
         await navigator.share({
           title: safeFilename,
           text: "صورة من بنك الفروض والاختبارات - Kadri_Class",
           files: [file]
         });
-        shared = true;
-        if (imageWindow && !imageWindow.closed) imageWindow.close();
-        status.textContent = "تم فتح قائمة المشاركة.";
+        status.textContent = "تم فتح قائمة المشاركة. يمكنك العودة إلى الصورة من زر الرجوع.";
+      } catch (shareError) {
+        if (shareError?.name === "AbortError") {
+          status.textContent = "تم إلغاء المشاركة. يمكنك الضغط مطولاً على الصورة لحفظها.";
+        } else {
+          console.warn("Browser share failed; keeping image preview open:", shareError);
+          status.textContent = "تعذرت المشاركة. اضغط مطولاً على الصورة واختر حفظ الصورة.";
+        }
       }
-    } catch (shareError) {
-      if (shareError?.name !== "AbortError") {
-        console.warn("Browser share unavailable; opening image for manual save:", shareError);
-      } else {
-        if (imageWindow && !imageWindow.closed) imageWindow.close();
-        status.textContent = "تم إلغاء المشاركة.";
-      }
-    }
-
-    if (!shared && shareErrorWasNotCancelled(status)) {
+    } else {
+      // Do not open a new tab: Android WebView may hand it to an external
+      // browser and leave the pupil with a blank page and no in-app back path.
       const imageUrl = URL.createObjectURL(blob);
-      if (imageWindow && !imageWindow.closed) {
-        imageWindow.document.open();
-        imageWindow.document.write('<!doctype html><html lang="ar"><head><meta name="viewport" content="width=device-width,initial-scale=1"><title>' +
-          safeFilename.replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])) +
-          '</title><style>body{margin:0;background:#111;display:flex;align-items:center;justify-content:center;min-height:100vh}img{max-width:100%;max-height:100vh;object-fit:contain}</style></head><body><img alt="الصورة — اضغط مطولاً لحفظها"></body></html>');
-        imageWindow.document.close();
-        imageWindow.document.querySelector("img").src = imageUrl;
-      } else {
-        // Fallback for browsers that block popups: trigger a standard download.
-        const link = document.createElement("a");
-        link.href = imageUrl;
-        link.download = safeFilename;
-        link.click();
-      }
-      status.textContent = "افتحَت الصورة. اضغط عليها مطولاً في الهاتف ثم اختر حفظ الصورة.";
-      setTimeout(() => URL.revokeObjectURL(imageUrl), 5 * 60 * 1000);
+      const link = document.createElement("a");
+      link.href = imageUrl;
+      link.download = safeFilename;
+      link.style.display = "none";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(imageUrl), 60 * 1000);
+      status.textContent = "إذا لم يبدأ التنزيل، اضغط مطولاً على الصورة أعلاه واختر «حفظ الصورة».";
     }
 
     try { await recordExamBankDownload(photo); }
     catch (trackingError) { console.warn("Exam-bank download tracking failed:", trackingError); }
   } catch (error) {
-    if (imageWindow && !imageWindow.closed) imageWindow.close();
     console.error("Exam bank image save error:", error);
     status.textContent = "تعذر تجهيز الصورة. حاول مجدداً.";
     alert("تعذر حفظ الصورة: " + (error.message || "خطأ غير معروف"));
@@ -171,9 +173,6 @@ async function saveBankImage(photoId, filename, overlay) {
   }
 }
 
-function shareErrorWasNotCancelled(statusElement) {
-  return statusElement.textContent !== "تم إلغاء المشاركة.";
-}
 function renderPublicGallery() {
   const gallery = $("bankGallery");
   if (!gallery) return;
