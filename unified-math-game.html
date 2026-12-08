@@ -225,7 +225,7 @@ function makeQuestion(stage,slot){
  }
  if(kind===4){
    const count=2+rnd(3),prices=Array.from({length:count},()=>8+rnd(42)),qty=prices.map(()=>1+rnd(4)),total=prices.reduce((a,p,i)=>a+p*qty[i],0),paid=total+15+rnd(100),change=paid-total;
-   q="اشترت سلمى "+prices.map((p,i)=>qty[i]+" قطع بثمن "+p+" دج للقطعة").join("، ")+"، ودفعت "+paid+" دج. ما الباقي؟";
+   q="اشترى أحمد "+prices.map((p,i)=>qty[i]+" قطع بثمن "+p+" دج للقطعة").join("، ")+"، ودفعت "+paid+" دج. ما الباقي؟";
    ex="نحسب ثمن كل صنف حسب العدد، ثم نجمع ونطرح من المبلغ المدفوع.";
    return done(change+" دج",[total+" دج",(paid+total)+" دج",Math.max(0,change-5)+" دج"]);
  }
