@@ -111,7 +111,7 @@ function renderList() {
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
     const canChallenge = currentProfile && currentUser && pupil.uid !== currentUser.uid;
     const challengeButton = canChallenge
-      ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاني</button>`
+      ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاه</button>`
       : "";
     return `
       <div class="online-person">
@@ -352,6 +352,23 @@ async function applyDuelStats(matchId) {
   }
 }
 
+async function finalizeExpiredDuel(matchId) {
+  const matchRef = doc(db, "duelMatches", matchId);
+  try {
+    await runTransaction(db, async tx => {
+      const snap = await tx.get(matchRef);
+      if (!snap.exists() || snap.data().status !== "active") return;
+      const match = snap.data();
+      const startedAt = timestampMs(match.startedAt);
+      if (!startedAt || Date.now() < startedAt + 180500) return;
+      const winnerUid = match.p1Score > match.p2Score ? match.p1Uid
+        : match.p2Score > match.p1Score ? match.p2Uid : null;
+      tx.update(matchRef, { status: "completed", winnerUid, completedAt: serverTimestamp() });
+    });
+  } catch (error) {
+    console.warn("Could not finalize an expired duel yet:", error);
+  }
+}
 async function reconcileCompletedDuels(uid) {
   if (!uid) return;
   try {
@@ -361,7 +378,13 @@ async function reconcileCompletedDuels(uid) {
     ]);
     const matches = [...asFirst.docs, ...asSecond.docs];
     for (const snap of matches) {
-      if (snap.data().status === "completed" && !(snap.data().statsAppliedFor || []).includes(uid)) {
+      const match = snap.data();
+      if (match.status === "active" && Date.now() >= timestampMs(match.startedAt) + 180500) {
+        await finalizeExpiredDuel(snap.id);
+      }
+      if (match.status === "completed" && !(match.statsAppliedFor || []).includes(uid)) {
+        await applyDuelStats(snap.id);
+      } else if (match.status === "active" && Date.now() >= timestampMs(match.startedAt) + 180500) {
         await applyDuelStats(snap.id);
       }
     }
