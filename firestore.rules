@@ -237,7 +237,7 @@ service cloud.firestore {
         && request.resource.data.name == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.name
         && request.resource.data.studentClass == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.studentClass
         && request.resource.data.score is int
-        && request.resource.data.score >= resource.data.score
+        && request.resource.data.score >= 0
         && request.resource.data.score <= 10000000
         && request.resource.data.updatedAt == request.time;
       allow delete: if isTeacher();
