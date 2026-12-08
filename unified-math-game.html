@@ -79,7 +79,7 @@ function pick(arr){return arr[rnd(arr.length)];}
 function fmt(n){return String(Number(Number(n).toFixed(4))).replace(".", "٫");}
 function decoySet(answer,spread){let set=new Set([Number(answer)]);let tries=0;while(set.size<4&&tries++<100){let d=(rnd(2)?1:-1)*(rnd(Math.max(2,spread))+1);let v=Number((Number(answer)+d).toFixed(4));if(v>=0)set.add(v);}while(set.size<4)set.add(Number(answer)+set.size+1);return Array.from(set).sort(()=>Math.random()-.5);}
 function makeQuestion(stage,slot){
-const d=Math.min(stage,20), mult=1+Math.floor((d-1)/3), choices=[], domain=domains[slot];let q="",a=0,ex="";
+const d=stage, mult=1+Math.floor((d-1)/3), choices=[], domain=domains[slot];let q="",a=0,ex="";
 if(slot===0){
  let x,y,decimal=stage>=3&&Math.random()<Math.min(.6,.15+stage*.025);
  if(decimal){x=Number((rnd(90+stage*10)/10+0.1).toFixed(1));y=Number((rnd(9+stage)/10+0.1).toFixed(1));}
