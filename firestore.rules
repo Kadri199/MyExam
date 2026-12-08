@@ -107,6 +107,523 @@ service cloud.firestore {
       allow delete: if isTeacher();
     }
 
+
+    // Public live presence. Each browser tab owns one short-lived presence row.
+    // Names/classes are taken from the authenticated pupil profile; teacher is a separate role.
+    match /onlinePresence/{presenceId} {
+      allow read: if true;
+      allow create, update: if request.auth != null
+        && request.resource.data.keys().hasOnly([
+          'uid', 'role', 'name', 'studentClass', 'lastSeen'
+        ])
+        && request.resource.data.uid == request.auth.uid
+        && presenceId.matches('^' + request.auth.uid + '__.*
+    match /settings/exams { allow read: if true; allow write: if isTeacher(); }
+    // Published exam revision: pupils can view it; only the teacher can create or edit it.
+    match /settings/examRevision { allow read: if true; allow write: if isTeacher(); }
+
+    // Each pupil has a private revision-submission record. Each exercise photo
+    // is stored in its own document to stay below Firestore's 1 MiB document limit.
+    // Teacher-managed revision metadata and exercise images are public to pupils.
+    // Images are split into separate documents to avoid Firestore's 1 MiB limit.
+    match /examRevisions/{revisionId} {
+      allow read: if true;
+      allow create, update, delete: if isTeacher();
+
+      match /exercises/{exerciseId} {
+        allow read: if true;
+        allow create, update: if isTeacher()
+          && exerciseId in ['exercise1', 'exercise2']
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() <= 900000;
+        allow delete: if isTeacher();
+      }
+    }
+
+    match /examRevisionSubmissions/{submissionId} {
+      allow create: if isStudent()
+        && submissionId == request.auth.uid + "__" + request.resource.data.revisionId
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.revisionId is string;
+      // Submission IDs are prefixed with the pupil UID, allowing the pupil
+      // to read their own record even before it exists.
+      allow read: if isTeacher()
+        || (isStudent() && submissionId.matches('^' + request.auth.uid + '__.*$'));
+      allow update: if isTeacher()
+        || (isStudent()
+          && resource.data.studentUid == request.auth.uid
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.revisionId == resource.data.revisionId);
+      allow delete: if isTeacher();
+
+      match /answers/{answerId} {
+        allow create, update: if isStudent()
+          && answerId in ['exercise1', 'exercise2']
+          && getAfter(/databases/$(database)/documents/examRevisionSubmissions/$(submissionId)).data.studentUid == request.auth.uid
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.exerciseNumber == (answerId == 'exercise1' ? 1 : 2)
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() <= 750000;
+        // The submission parent may not exist yet when a pupil first opens
+        // their profile. The UID-prefixed document path safely scopes reads
+        // to that pupil's own answer documents, including empty submissions.
+        allow read: if isTeacher()
+          || (isStudent()
+            && submissionId.matches('^' + request.auth.uid + '__.*$'));
+        allow delete: if isTeacher();
+      }
+    }
+
+    match /examTests/{testId} { allow read: if true; allow create, update, delete: if isTeacher(); }
+
+    match /submissions/{submissionId} {
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.testId is string
+        && request.resource.data.testName is string
+        && submissionId == request.auth.uid + "__" + request.resource.data.testId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.studentClass in [
+          'Class 9', 'Class 10', 'Class 11', 'Class 12'
+        ]
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 16
+        && request.resource.data.imagesCount == 1
+        && request.resource.data.handwrittenMark == null;
+      allow read: if isTeacher()
+        || (isStudent() && submissionId.matches('^' + request.auth.uid + '__.*$'));
+      allow update, delete: if isTeacher();
+
+      match /images/{imageId} {
+        allow create: if isStudent()
+          && imageId == 'solution'
+          && getAfter(
+            /databases/$(database)/documents/submissions/$(submissionId)
+          ).data.studentUid == request.auth.uid
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() <= 900000
+          && request.resource.data.questionNumber == 17;
+        allow read, update, delete: if isTeacher();
+      }
+    }
+
+    match /publicRankings/{rankingId} {
+      allow read: if true;
+      allow create: if isTeacher() ||
+        (
+          isStudent()
+          && rankingId == request.resource.data.studentUid + "__" + request.resource.data.testId
+          && exists(/databases/$(database)/documents/submissions/$(rankingId))
+          && get(/databases/$(database)/documents/submissions/$(rankingId)).data.studentUid == request.auth.uid
+          && request.resource.data.testId == get(/databases/$(database)/documents/submissions/$(rankingId)).data.testId
+          && request.resource.data.name == get(/databases/$(database)/documents/submissions/$(rankingId)).data.name
+          && request.resource.data.studentClass == get(/databases/$(database)/documents/submissions/$(rankingId)).data.studentClass
+          && request.resource.data.score == get(/databases/$(database)/documents/submissions/$(rankingId)).data.score
+        );
+      allow update, delete: if isTeacher();
+    }
+
+    // Unified endless math game: signed-in pupils can publish their cumulative best score.
+    // Scores are public for a live leaderboard; guests never create ranking records.
+    match /unifiedGameScores/{studentUid} {
+      allow read: if true;
+      allow create: if isStudent()
+        && request.auth.uid == studentUid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'studentClass', 'score', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.name
+        && request.resource.data.studentClass == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.studentClass
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 10000000
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isStudent()
+        && request.auth.uid == studentUid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'studentClass', 'score', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.name
+        && request.resource.data.studentClass == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.studentClass
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 10000000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isTeacher();
+    }
+
+    // Public scores for the one-digit multiplication game.
+    // Only a small, validated set of fields can be submitted.
+    match /multiplicationScores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'correct', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 1000000
+        && request.resource.data.correct is int
+        && request.resource.data.correct >= 0
+        && request.resource.data.correct <= 100000
+        && request.resource.data.score == request.resource.data.correct * 10
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isTeacher();
+    }
+
+    // Public scores for the decimal fractions racing game.
+    match /decimalFractionScores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'correct', 'distance', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 1000000
+        && request.resource.data.correct is int
+        && request.resource.data.correct >= 0
+        && request.resource.data.correct <= 100000
+        && request.resource.data.score == request.resource.data.correct * 10
+        && request.resource.data.distance is int
+        && request.resource.data.distance == request.resource.data.correct * 100
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isTeacher();
+    }
+
+    // Public scores for the Geometry Adventure game.
+    match /geometryAdventureScores/{scoreId} {
+      allow read: if true;
+      // One random playerId per browser; later saves overwrite that same result row.
+      allow create: if request.resource.data.keys().hasOnly(['playerId', 'name', 'score', 'stage', 'rank', 'best', 'createdAt'])
+        && request.resource.data.playerId == scoreId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000000
+        && request.resource.data.stage is int && request.resource.data.stage >= 1 && request.resource.data.stage <= 5
+        && request.resource.data.rank is string && request.resource.data.rank.size() >= 2 && request.resource.data.rank.size() <= 30
+        && request.resource.data.best is int && request.resource.data.best >= request.resource.data.score && request.resource.data.best <= 100000000
+        && request.resource.data.createdAt == request.time;
+      allow update: if request.resource.data.keys().hasOnly(['playerId', 'name', 'score', 'stage', 'rank', 'best', 'createdAt'])
+        && resource.data.playerId == scoreId && request.resource.data.playerId == scoreId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000000
+        && request.resource.data.stage is int && request.resource.data.stage >= 1 && request.resource.data.stage <= 5
+        && request.resource.data.rank is string && request.resource.data.rank.size() >= 2 && request.resource.data.rank.size() <= 30
+        && request.resource.data.best is int && request.resource.data.best >= request.resource.data.score && request.resource.data.best <= 100000000
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isTeacher();
+    }
+
+    // A pupil gets one immutable marker per photo opened in an exam bank.
+    // The teacher awards the completion star only after all current bank photos are opened.
+    match /examBankDownloads/{downloadId} {
+      allow create: if isStudent()
+        && request.resource.data.photoId is string
+        && request.resource.data.photoId.size() >= 1
+        && request.resource.data.photoId.size() <= 150
+        && downloadId == request.auth.uid + "__" + request.resource.data.bankKey + "__" + request.resource.data.photoId
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.bankKey is string
+        && request.resource.data.bankKey.size() >= 1
+        && request.resource.data.bankKey.size() <= 80
+        && request.resource.data.bankTitle is string
+        && request.resource.data.bankTitle.size() <= 120
+        && request.resource.data.trimester in ['term1', 'term2', 'term3']
+        && request.resource.data.downloadedAt == request.time;
+      // Allow pupils to check their own deterministic marker path before
+      // creating it; the document may not exist yet, so resource.data cannot
+      // be used to authorize this lookup.
+      allow read: if isTeacher()
+        || (isStudent() && downloadId.matches('^' + request.auth.uid + '__.*$'));
+      allow update, delete: if isTeacher();
+    }
+    // Exam bank: everyone can view; only the teacher can upload or delete.
+    match /examBank/{photoId} {
+      allow read: if true;
+      allow create: if isTeacher()
+        && request.resource.data.keys().hasAll([
+          'title', 'trimester', 'imageData', 'fileName', 'createdAt'
+        ])
+        && request.resource.data.trimester in ['term1', 'term2', 'term3']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.imageData is string
+        && request.resource.data.imageData.size() < 800000
+        && request.resource.data.fileName is string;
+      allow update: if false;
+      allow delete: if isTeacher();
+    }
+  }
+}
+)
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.studentClass is string
+        && request.resource.data.lastSeen == request.time
+        && (
+          (isTeacher()
+            && request.resource.data.role == 'teacher'
+            && request.resource.data.name == 'الأستاذ'
+            && request.resource.data.studentClass == '')
+          ||
+          (isStudent()
+            && request.resource.data.role == 'student'
+            && request.resource.data.name == get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.name
+            && request.resource.data.studentClass == get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.studentClass)
+        );
+      allow delete: if request.auth != null
+        && resource.data.uid == request.auth.uid
+        && presenceId.matches('^' + request.auth.uid + '__.*
+    match /settings/exams { allow read: if true; allow write: if isTeacher(); }
+    // Published exam revision: pupils can view it; only the teacher can create or edit it.
+    match /settings/examRevision { allow read: if true; allow write: if isTeacher(); }
+
+    // Each pupil has a private revision-submission record. Each exercise photo
+    // is stored in its own document to stay below Firestore's 1 MiB document limit.
+    // Teacher-managed revision metadata and exercise images are public to pupils.
+    // Images are split into separate documents to avoid Firestore's 1 MiB limit.
+    match /examRevisions/{revisionId} {
+      allow read: if true;
+      allow create, update, delete: if isTeacher();
+
+      match /exercises/{exerciseId} {
+        allow read: if true;
+        allow create, update: if isTeacher()
+          && exerciseId in ['exercise1', 'exercise2']
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() <= 900000;
+        allow delete: if isTeacher();
+      }
+    }
+
+    match /examRevisionSubmissions/{submissionId} {
+      allow create: if isStudent()
+        && submissionId == request.auth.uid + "__" + request.resource.data.revisionId
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.revisionId is string;
+      // Submission IDs are prefixed with the pupil UID, allowing the pupil
+      // to read their own record even before it exists.
+      allow read: if isTeacher()
+        || (isStudent() && submissionId.matches('^' + request.auth.uid + '__.*$'));
+      allow update: if isTeacher()
+        || (isStudent()
+          && resource.data.studentUid == request.auth.uid
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.revisionId == resource.data.revisionId);
+      allow delete: if isTeacher();
+
+      match /answers/{answerId} {
+        allow create, update: if isStudent()
+          && answerId in ['exercise1', 'exercise2']
+          && getAfter(/databases/$(database)/documents/examRevisionSubmissions/$(submissionId)).data.studentUid == request.auth.uid
+          && request.resource.data.studentUid == request.auth.uid
+          && request.resource.data.exerciseNumber == (answerId == 'exercise1' ? 1 : 2)
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() <= 750000;
+        // The submission parent may not exist yet when a pupil first opens
+        // their profile. The UID-prefixed document path safely scopes reads
+        // to that pupil's own answer documents, including empty submissions.
+        allow read: if isTeacher()
+          || (isStudent()
+            && submissionId.matches('^' + request.auth.uid + '__.*$'));
+        allow delete: if isTeacher();
+      }
+    }
+
+    match /examTests/{testId} { allow read: if true; allow create, update, delete: if isTeacher(); }
+
+    match /submissions/{submissionId} {
+      allow create: if isStudent()
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.testId is string
+        && request.resource.data.testName is string
+        && submissionId == request.auth.uid + "__" + request.resource.data.testId
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 3
+        && request.resource.data.name.size() <= 100
+        && request.resource.data.studentClass in [
+          'Class 9', 'Class 10', 'Class 11', 'Class 12'
+        ]
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 16
+        && request.resource.data.imagesCount == 1
+        && request.resource.data.handwrittenMark == null;
+      allow read: if isTeacher()
+        || (isStudent() && submissionId.matches('^' + request.auth.uid + '__.*$'));
+      allow update, delete: if isTeacher();
+
+      match /images/{imageId} {
+        allow create: if isStudent()
+          && imageId == 'solution'
+          && getAfter(
+            /databases/$(database)/documents/submissions/$(submissionId)
+          ).data.studentUid == request.auth.uid
+          && request.resource.data.imageData is string
+          && request.resource.data.imageData.size() <= 900000
+          && request.resource.data.questionNumber == 17;
+        allow read, update, delete: if isTeacher();
+      }
+    }
+
+    match /publicRankings/{rankingId} {
+      allow read: if true;
+      allow create: if isTeacher() ||
+        (
+          isStudent()
+          && rankingId == request.resource.data.studentUid + "__" + request.resource.data.testId
+          && exists(/databases/$(database)/documents/submissions/$(rankingId))
+          && get(/databases/$(database)/documents/submissions/$(rankingId)).data.studentUid == request.auth.uid
+          && request.resource.data.testId == get(/databases/$(database)/documents/submissions/$(rankingId)).data.testId
+          && request.resource.data.name == get(/databases/$(database)/documents/submissions/$(rankingId)).data.name
+          && request.resource.data.studentClass == get(/databases/$(database)/documents/submissions/$(rankingId)).data.studentClass
+          && request.resource.data.score == get(/databases/$(database)/documents/submissions/$(rankingId)).data.score
+        );
+      allow update, delete: if isTeacher();
+    }
+
+    // Unified endless math game: signed-in pupils can publish their cumulative best score.
+    // Scores are public for a live leaderboard; guests never create ranking records.
+    match /unifiedGameScores/{studentUid} {
+      allow read: if true;
+      allow create: if isStudent()
+        && request.auth.uid == studentUid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'studentClass', 'score', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.name
+        && request.resource.data.studentClass == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.studentClass
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 10000000
+        && request.resource.data.updatedAt == request.time;
+      allow update: if isStudent()
+        && request.auth.uid == studentUid
+        && request.resource.data.keys().hasOnly(['uid', 'name', 'studentClass', 'score', 'updatedAt'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.name == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.name
+        && request.resource.data.studentClass == get(/databases/$(database)/documents/studentProfiles/$(studentUid)).data.studentClass
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 10000000
+        && request.resource.data.updatedAt == request.time;
+      allow delete: if isTeacher();
+    }
+
+    // Public scores for the one-digit multiplication game.
+    // Only a small, validated set of fields can be submitted.
+    match /multiplicationScores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'correct', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 1000000
+        && request.resource.data.correct is int
+        && request.resource.data.correct >= 0
+        && request.resource.data.correct <= 100000
+        && request.resource.data.score == request.resource.data.correct * 10
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isTeacher();
+    }
+
+    // Public scores for the decimal fractions racing game.
+    match /decimalFractionScores/{scoreId} {
+      allow read: if true;
+      allow create: if request.resource.data.keys().hasOnly(['name', 'score', 'correct', 'distance', 'createdAt'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() >= 2
+        && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int
+        && request.resource.data.score >= 0
+        && request.resource.data.score <= 1000000
+        && request.resource.data.correct is int
+        && request.resource.data.correct >= 0
+        && request.resource.data.correct <= 100000
+        && request.resource.data.score == request.resource.data.correct * 10
+        && request.resource.data.distance is int
+        && request.resource.data.distance == request.resource.data.correct * 100
+        && request.resource.data.createdAt == request.time;
+      allow update, delete: if isTeacher();
+    }
+
+    // Public scores for the Geometry Adventure game.
+    match /geometryAdventureScores/{scoreId} {
+      allow read: if true;
+      // One random playerId per browser; later saves overwrite that same result row.
+      allow create: if request.resource.data.keys().hasOnly(['playerId', 'name', 'score', 'stage', 'rank', 'best', 'createdAt'])
+        && request.resource.data.playerId == scoreId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000000
+        && request.resource.data.stage is int && request.resource.data.stage >= 1 && request.resource.data.stage <= 5
+        && request.resource.data.rank is string && request.resource.data.rank.size() >= 2 && request.resource.data.rank.size() <= 30
+        && request.resource.data.best is int && request.resource.data.best >= request.resource.data.score && request.resource.data.best <= 100000000
+        && request.resource.data.createdAt == request.time;
+      allow update: if request.resource.data.keys().hasOnly(['playerId', 'name', 'score', 'stage', 'rank', 'best', 'createdAt'])
+        && resource.data.playerId == scoreId && request.resource.data.playerId == scoreId
+        && request.resource.data.name is string && request.resource.data.name.size() >= 2 && request.resource.data.name.size() <= 50
+        && request.resource.data.score is int && request.resource.data.score >= 0 && request.resource.data.score <= 100000000
+        && request.resource.data.stage is int && request.resource.data.stage >= 1 && request.resource.data.stage <= 5
+        && request.resource.data.rank is string && request.resource.data.rank.size() >= 2 && request.resource.data.rank.size() <= 30
+        && request.resource.data.best is int && request.resource.data.best >= request.resource.data.score && request.resource.data.best <= 100000000
+        && request.resource.data.createdAt == request.time;
+      allow delete: if isTeacher();
+    }
+
+    // A pupil gets one immutable marker per photo opened in an exam bank.
+    // The teacher awards the completion star only after all current bank photos are opened.
+    match /examBankDownloads/{downloadId} {
+      allow create: if isStudent()
+        && request.resource.data.photoId is string
+        && request.resource.data.photoId.size() >= 1
+        && request.resource.data.photoId.size() <= 150
+        && downloadId == request.auth.uid + "__" + request.resource.data.bankKey + "__" + request.resource.data.photoId
+        && request.resource.data.studentUid == request.auth.uid
+        && request.resource.data.bankKey is string
+        && request.resource.data.bankKey.size() >= 1
+        && request.resource.data.bankKey.size() <= 80
+        && request.resource.data.bankTitle is string
+        && request.resource.data.bankTitle.size() <= 120
+        && request.resource.data.trimester in ['term1', 'term2', 'term3']
+        && request.resource.data.downloadedAt == request.time;
+      // Allow pupils to check their own deterministic marker path before
+      // creating it; the document may not exist yet, so resource.data cannot
+      // be used to authorize this lookup.
+      allow read: if isTeacher()
+        || (isStudent() && downloadId.matches('^' + request.auth.uid + '__.*$'));
+      allow update, delete: if isTeacher();
+    }
+    // Exam bank: everyone can view; only the teacher can upload or delete.
+    match /examBank/{photoId} {
+      allow read: if true;
+      allow create: if isTeacher()
+        && request.resource.data.keys().hasAll([
+          'title', 'trimester', 'imageData', 'fileName', 'createdAt'
+        ])
+        && request.resource.data.trimester in ['term1', 'term2', 'term3']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() <= 120
+        && request.resource.data.imageData is string
+        && request.resource.data.imageData.size() < 800000
+        && request.resource.data.fileName is string;
+      allow update: if false;
+      allow delete: if isTeacher();
+    }
+  }
+}
+);
+    }
+
+    // Public duel counters are read-only to visitors and pupils.
+    // A trusted duel backend/teacher updates these after completed matches.
+    match /challengeStats/{studentUid} {
+      allow read: if true;
+      allow create, update, delete: if isTeacher();
+    }
+
     match /settings/quiz { allow read: if true; allow write: if isTeacher(); }
     match /settings/exams { allow read: if true; allow write: if isTeacher(); }
     // Published exam revision: pupils can view it; only the teacher can create or edit it.
