@@ -375,12 +375,20 @@ if(entry&&modal){
      if(!authReady){authReady=true;stop();resolve(user);}
    });
  });
+ // The student.js profile button is also a reliable indication that the
+ // existing student session has already been restored on the home page.
+ const hasStudentSession=()=>(
+   (signedInUser&&signedInUser.email?.toLowerCase()!=="afterdark706@gmail.com") ||
+   (document.getElementById("studentProfileBtn") &&
+    !document.getElementById("studentProfileBtn").classList.contains("hidden"))
+ );
+ const enterGame=()=>{location.href="./unified-math-game.html";};
  const close=()=>modal.classList.add("hidden");
  entry.addEventListener("click",async e=>{
    e.preventDefault();
    if(!authReady)await authReadyPromise;
-   if(signedInUser&&signedInUser.email!=="afterdark706@gmail.com"){
-     location.href="./unified-math-game.html";
+   if(hasStudentSession()){
+     enterGame();
      return;
    }
    modal.classList.remove("hidden");
@@ -388,8 +396,8 @@ if(entry&&modal){
  });
  document.getElementById("gameLoginChoice")?.addEventListener("click",async()=>{
    if(!authReady)await authReadyPromise;
-   if(signedInUser&&signedInUser.email!=="afterdark706@gmail.com"){
-     location.href="./unified-math-game.html";
+   if(hasStudentSession()){
+     enterGame();
      return;
    }
    close();
