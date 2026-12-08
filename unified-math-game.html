@@ -41,6 +41,13 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <div id="feedback" aria-live="polite"></div>
 <div class="actions"><button class="secondary" id="quit">إنهاء الجولة</button></div>
 </div>
+<div id="stageNotice" class="card hidden" style="text-align:center;padding:28px 18px;background:linear-gradient(135deg,#eff6ff,#f0fdf4);">
+  <div style="font-size:3rem">🎉 🏆</div>
+  <h2 style="color:#166534;margin:10px 0;">أحسنت! انتقلت إلى مرحلة جديدة</h2>
+  <p class="sub" style="font-size:1.15rem;">أصبحت الآن في <strong>المرحلة <span id="nextStageNumber">2</span></strong>.</p>
+  <p class="sub">استعد لتحدٍّ أصعب!</p>
+  <button id="goNextStage" class="primary" type="button">متابعة إلى المرحلة التالية ←</button>
+</div>
 <div id="heartGate" class="card hidden">
 <div style="font-size:3rem">💔⏳</div><h2>نفدت القلوب!</h2>
 <p class="sub">انتظر حتى تستعيد قلباً واحداً للعودة إلى التحدي. هذا النظام نفسه للضيف وللتلميذ المسجّل.</p>
@@ -131,6 +138,7 @@ $("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="�
 $("bar").style.width=(state.slot/4*100)+"%";
 }
 function showQuestion(){
+$("stageNotice").classList.add("hidden");
 if(state.hearts<=0){showGate();return;}
 answerLocked=false;current=makeQuestion(state.stage,state.slot);
 $("domain").textContent="الفئة "+(state.slot+1)+": "+current.domain;
@@ -155,9 +163,16 @@ const good=normAnswer(opt)===normAnswer(current.a);
 if(good){
 button.classList.add("correct");$("feedback").textContent="إجابة صحيحة! +"+current.points+" نقطة. "+current.ex;
 state.score=Math.max(0,state.score+current.points);state.slot++;
-if(state.slot>=4){state.slot=0;state.stage++;$("feedback").textContent+=" 🎉 اجتزت المرحلة!";}
+const completedStage=state.slot>=4;
+if(completedStage){state.slot=0;state.stage++;}
 saveState();render();syncScore();
+if(completedStage){
+$("playArea").classList.add("hidden");
+$("stageNotice").classList.remove("hidden");
+$("nextStageNumber").textContent=state.stage;
+}else{
 setTimeout(()=>showQuestion(),1000);
+}
 }else{
 button.classList.add("wrong");buttons.forEach(b=>{if(normAnswer(b.textContent)===normAnswer(current.a))b.classList.add("correct");});
 const lossOrdinal=5-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
@@ -186,6 +201,7 @@ function finishRound(){
 $("playArea").classList.add("hidden");$("heartGate").classList.add("hidden");$("finish").classList.remove("hidden");
 $("finishText").textContent="رصيدك الحالي: "+state.score+" نقطة. تقدم المرحلة "+state.stage+" محفوظ على هذا الجهاز.";render();}
 function resetGame(){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};saveState();syncScore();showQuestion();}
+$("goNextStage").addEventListener("click",showQuestion);
 $("quit").addEventListener("click",finishRound);$("continue").addEventListener("click",showQuestion);$("reset").addEventListener("click",resetGame);
 $("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
 readState();applyRegen();saveState();showQuestion();regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
