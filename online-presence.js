@@ -28,6 +28,7 @@ let presenceReady = false;
 let statsReady = false;
 let heartbeatTimer = null;
 let activePresenceRef = null;
+let activeDuelStop = null;
 let activeUid = null;
 let lastIdentity = null;
 let currentUser = null;
@@ -110,7 +111,7 @@ function renderList() {
     const wins = Number.isSafeInteger(stats.wins) && stats.wins >= 0 ? stats.wins : 0;
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
     const canChallenge = currentProfile && currentUser && pupil.uid !== currentUser.uid;
-    const challengeButton = canChallenge && pupil.activity !== "game"
+    const challengeButton = canChallenge && pupil.activity !== "game" && !pupil.busy
       ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاه</button>`
       : "";
     return `
@@ -126,7 +127,7 @@ function renderList() {
           <span class="online-record" title="الفوز / الخسارة">
             <b class="online-wins">${wins}</b><span>/</span><b class="online-losses">${losses}</b>
           </span>
-          <span class="online-status"><i class="online-dot"></i> ${pupil.activity === "game" ? "يلعب الآن" : "متصل"}</span>
+          <span class="online-status"><i class="online-dot"></i> ${pupil.activity === "game" ? "يلعب الآن" : pupil.busy ? "في تحدٍّ" : "متصل"}</span>
           ${challengeButton}
         </div>
       </div>`;
@@ -419,6 +420,8 @@ setInterval(() => { renderList(); renderInbox(); }, 5_000);
 async function stopPresence() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
   heartbeatTimer = null;
+  if (activeDuelStop) activeDuelStop();
+  activeDuelStop = null;
   const oldRef = activePresenceRef;
   activePresenceRef = null;
   activeUid = null;
@@ -449,7 +452,8 @@ async function startPresence(user) {
   if (isTeacher) {
     identity = {
       uid: user.uid, role: "teacher", name: "الأستاذ", studentClass: "",
-      activity: location.pathname.toLowerCase().includes("unified-math-game.html") ? "game" : "home"
+      activity: location.pathname.toLowerCase().includes("unified-math-game.html") ? "game" : "home",
+      busy: false
     };
   } else {
     const profileSnap = await getDoc(doc(db, "studentProfiles", user.uid));
@@ -459,7 +463,8 @@ async function startPresence(user) {
       uid: user.uid, role: "student",
       name: String(data.name || "").slice(0, 100),
       studentClass: String(data.studentClass || ""),
-      activity: location.pathname.toLowerCase().includes("unified-math-game.html") ? "game" : "home"
+      activity: location.pathname.toLowerCase().includes("unified-math-game.html") ? "game" : "home",
+      busy: false
     };
     currentProfile = data;
   }
@@ -475,6 +480,15 @@ async function startPresence(user) {
     catch (error) { console.warn("Online presence heartbeat failed:", error); }
   };
   await heartbeat();
+  if (!isTeacher) {
+    activeDuelStop = onSnapshot(doc(db, "duelActive", user.uid), async lockSnap => {
+      const createdAt = lockSnap.exists() ? timestampMs(lockSnap.data().createdAt) : 0;
+      identity.busy = !!createdAt && Date.now() - createdAt < LOCK_WINDOW_MS;
+      lastIdentity = identity;
+      try { await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() }); }
+      catch (error) { console.warn("Could not refresh duel availability:", error); }
+    }, error => console.warn("Duel availability listener failed:", error));
+  }
   heartbeatTimer = setInterval(heartbeat, HEARTBEAT_MS);
 }
 function setupInviteListeners(user) {
