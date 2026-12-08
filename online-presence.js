@@ -39,6 +39,7 @@ let incomingStop = null;
 let outgoingStop = null;
 let outgoingInviteId = null;
 let sendingInvite = false;
+let currentBusy = false;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -112,7 +113,7 @@ function renderList() {
     const wins = Number.isSafeInteger(stats.wins) && stats.wins >= 0 ? stats.wins : 0;
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
     const canChallenge = currentProfile && currentUser && pupil.uid !== currentUser.uid;
-    const challengeButton = canChallenge && pupil.activity !== "game" && !pupil.busy
+    const challengeButton = canChallenge && !currentBusy && pupil.activity !== "game" && !pupil.busy
       ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاه</button>`
       : "";
     return `
@@ -136,7 +137,7 @@ function renderList() {
 
   listNode.innerHTML = `
     <div class="online-list-heading">الأستاذ</div>${teacherHtml}
-    <div class="online-list-heading pupils-heading">التلاميذ المتصلون</div>${pupilsHtml}
+    <div class="online-list-heading pupils-heading" style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>التلاميذ المتصلون</span><small style="font-size:10px;color:#64748b;">التحديات: فوز / خسارة</small></div>${pupilsHtml}
     ${!currentUser ? '<p class="online-login-hint">سجّل الدخول كتلميذ لتحدّي زملائك.</p>' : ''}
   `;
   listNode.querySelectorAll("[data-challenge-uid]").forEach(btn => {
@@ -424,6 +425,7 @@ async function stopPresence() {
   if (activeDuelStop) activeDuelStop();
   activeDuelStop = null;
   activeDuelLockAt = 0;
+  currentBusy = false;
   const oldRef = activePresenceRef;
   activePresenceRef = null;
   activeUid = null;
@@ -478,7 +480,11 @@ async function startPresence(user) {
   activePresenceRef = presenceRef;
   lastIdentity = identity;
   const heartbeat = async () => {
-    if (!isTeacher && activeDuelLockAt && Date.now() - activeDuelLockAt >= LOCK_WINDOW_MS) identity.busy = false;
+    if (!isTeacher && activeDuelLockAt && Date.now() - activeDuelLockAt >= LOCK_WINDOW_MS) {
+      identity.busy = false;
+      currentBusy = false;
+      renderList();
+    }
     try { await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() }); }
     catch (error) { console.warn("Online presence heartbeat failed:", error); }
   };
@@ -488,7 +494,9 @@ async function startPresence(user) {
       const createdAt = lockSnap.exists() ? timestampMs(lockSnap.data().createdAt) : 0;
       activeDuelLockAt = createdAt;
       identity.busy = !!createdAt && Date.now() - createdAt < LOCK_WINDOW_MS;
+      currentBusy = identity.busy;
       lastIdentity = identity;
+      renderList();
       try { await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() }); }
       catch (error) { console.warn("Could not refresh duel availability:", error); }
     }, error => console.warn("Duel availability listener failed:", error));
