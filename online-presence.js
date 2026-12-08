@@ -458,6 +458,11 @@ window.addEventListener("pagehide", () => {
 });
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && activePresenceRef && lastIdentity) {
+    if (activeDuelLockAt && Date.now() - activeDuelLockAt >= LOCK_WINDOW_MS) {
+      lastIdentity.busy = false;
+      currentBusy = false;
+      renderList();
+    }
     setDoc(activePresenceRef, { ...lastIdentity, lastSeen: serverTimestamp() })
       .catch(error => console.warn("Presence refresh failed:", error));
   }
