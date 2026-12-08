@@ -2,7 +2,7 @@ import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebase
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc,
-  addDoc, serverTimestamp, onSnapshot, query, where, runTransaction
+  addDoc, serverTimestamp, Timestamp, onSnapshot, query, where, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
@@ -25,7 +25,8 @@ const LOCK_WINDOW_MS = 210_000;
 let presenceRows = [];
 let statsByUid = new Map();
 let presenceReady = false;
-let statsReady = false;
+let statsReady = true;
+const statsStops = new Map();
 let heartbeatTimer = null;
 let activePresenceRef = null;
 let activeDuelStop = null;
@@ -65,10 +66,31 @@ function openModal() {
   renderList();
   renderInbox();
 }
+function stopStatsListeners() {
+  for (const stop of statsStops.values()) stop();
+  statsStops.clear();
+}
+function syncStatsListeners(pupils) {
+  const isOpen = modal && !modal.classList.contains("hidden");
+  if (!isOpen) { stopStatsListeners(); return; }
+  const ids = new Set(pupils.map(p => p.uid));
+  for (const [uid, stop] of statsStops.entries()) {
+    if (!ids.has(uid)) { stop(); statsStops.delete(uid); }
+  }
+  for (const uid of ids) {
+    if (statsStops.has(uid)) continue;
+    const stop = onSnapshot(doc(db, "challengeStats", uid), snap => {
+      statsByUid.set(uid, snap.exists() ? snap.data() : { wins: 0, losses: 0, draws: 0 });
+      renderList();
+    }, error => console.warn("Could not load challenge totals for", uid, error));
+    statsStops.set(uid, stop);
+  }
+}
 function closeModal() {
   modal.classList.add("hidden");
   modal.style.display = "";
   document.body.style.overflow = "";
+  stopStatsListeners();
 }
 button?.addEventListener("click", openModal);
 closeButton?.addEventListener("click", closeModal);
@@ -92,6 +114,7 @@ function renderList() {
   const teacher = online.find(row => row.role === "teacher") || null;
   const pupils = online.filter(row => row.role === "student")
     .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+  syncStatsListeners(pupils);
   countNode.textContent = String(online.length);
   summaryNode.textContent = !presenceReady || !statsReady
     ? "جارٍ تحديث حالة الاتصال..."
@@ -398,7 +421,10 @@ async function reconcileCompletedDuels(uid) {
 }
 
 if (listNode && countNode) {
-  onSnapshot(collection(db, "onlinePresence"), snapshot => {
+  onSnapshot(query(
+    collection(db, "onlinePresence"),
+    where("lastSeen", ">", Timestamp.fromMillis(Date.now() - ONLINE_WINDOW_MS))
+  ), snapshot => {
     presenceRows = snapshot.docs.map(item => item.data());
     presenceReady = true;
     renderList();
@@ -406,15 +432,6 @@ if (listNode && countNode) {
     console.error("Online presence listener failed:", error);
     if (summaryNode) summaryNode.textContent = "تعذر تحميل قائمة المتصلين.";
     if (listNode) listNode.innerHTML = '<p class="online-empty">تعذر تحميل القائمة حالياً.</p>';
-  });
-  onSnapshot(collection(db, "challengeStats"), snapshot => {
-    statsByUid = new Map(snapshot.docs.map(item => [item.id, item.data()]));
-    statsReady = true;
-    renderList();
-  }, error => {
-    console.warn("Challenge statistics are not available yet:", error);
-    statsReady = true;
-    renderList();
   });
 }
 setInterval(() => { renderList(); renderInbox(); }, 5_000);
