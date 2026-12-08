@@ -1,24 +1,26 @@
 import { initializeApp, getApps, getApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
 import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
-  getFirestore, collection, doc, getDoc, setDoc, deleteDoc,
-  serverTimestamp, onSnapshot
+  getFirestore, collection, doc, getDoc, getDocs, setDoc, deleteDoc,
+  addDoc, serverTimestamp, onSnapshot, query, where, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
 const db = getFirestore(app);
-
 const button = document.getElementById("onlinePlayersButton");
 const countNode = document.getElementById("onlinePlayersCount");
 const modal = document.getElementById("onlinePlayersModal");
 const listNode = document.getElementById("onlinePlayersList");
 const summaryNode = document.getElementById("onlinePlayersSummary");
 const closeButton = document.getElementById("closeOnlinePlayersModal");
+const inboxNode = document.getElementById("duelInbox");
 const TEACHER_EMAIL = "afterdark706@gmail.com";
 const ONLINE_WINDOW_MS = 75_000;
 const HEARTBEAT_MS = 25_000;
+const INVITE_WINDOW_MS = 30_000;
+const LOCK_WINDOW_MS = 210_000;
 
 let presenceRows = [];
 let statsByUid = new Map();
@@ -28,6 +30,13 @@ let heartbeatTimer = null;
 let activePresenceRef = null;
 let activeUid = null;
 let lastIdentity = null;
+let currentUser = null;
+let currentProfile = null;
+let incomingInvites = [];
+let incomingStop = null;
+let outgoingStop = null;
+let outgoingInviteId = null;
+let sendingInvite = false;
 
 function escapeHtml(value) {
   return String(value ?? "").replace(/[&<>"']/g, ch => ({
@@ -51,6 +60,7 @@ function openModal() {
   modal.style.display = "flex";
   document.body.style.overflow = "hidden";
   renderList();
+  renderInbox();
 }
 function closeModal() {
   modal.classList.add("hidden");
@@ -73,23 +83,17 @@ function renderList() {
   for (const row of presenceRows) {
     if (!row.uid || !isOnline(row, now)) continue;
     const previous = freshestByUid.get(row.uid);
-    if (!previous || timestampMs(row.lastSeen) > timestampMs(previous.lastSeen)) {
-      freshestByUid.set(row.uid, row);
-    }
+    if (!previous || timestampMs(row.lastSeen) > timestampMs(previous.lastSeen)) freshestByUid.set(row.uid, row);
   }
   const online = [...freshestByUid.values()];
   const teacher = online.find(row => row.role === "teacher") || null;
-  const pupils = online
-    .filter(row => row.role === "student")
+  const pupils = online.filter(row => row.role === "student")
     .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
   countNode.textContent = String(online.length);
-  if (!presenceReady || !statsReady) {
-    summaryNode.textContent = "جارٍ تحديث حالة الاتصال...";
-  } else {
-    summaryNode.textContent = online.length
-      ? `${online.length} مستخدماً متصلاً الآن`
-      : "لا يوجد تلاميذ متصلون حالياً";
-  }
+  summaryNode.textContent = !presenceReady || !statsReady
+    ? "جارٍ تحديث حالة الاتصال..."
+    : online.length ? `${online.length} مستخدماً متصلاً الآن` : "لا يوجد تلاميذ متصلون حالياً";
+
   const teacherStatus = teacher
     ? '<span class="online-status"><i class="online-dot"></i> متصل الآن</span>'
     : '<span class="online-status offline"><i class="offline-dot"></i> غير متصل</span>';
@@ -105,6 +109,10 @@ function renderList() {
     const stats = statsByUid.get(pupil.uid) || {};
     const wins = Number.isSafeInteger(stats.wins) && stats.wins >= 0 ? stats.wins : 0;
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
+    const canChallenge = currentProfile && currentUser && pupil.uid !== currentUser.uid;
+    const challengeButton = canChallenge
+      ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاني</button>`
+      : "";
     return `
       <div class="online-person">
         <div class="online-person-main">
@@ -119,15 +127,247 @@ function renderList() {
             <b class="online-wins">${wins}</b><span>/</span><b class="online-losses">${losses}</b>
           </span>
           <span class="online-status"><i class="online-dot"></i> متصل</span>
+          ${challengeButton}
         </div>
       </div>`;
   }).join("") : '<p class="online-empty">لا يوجد تلاميذ متصلون حالياً.</p>';
+
   listNode.innerHTML = `
-    <div class="online-list-heading">الأستاذ</div>
-    ${teacherHtml}
-    <div class="online-list-heading pupils-heading">التلاميذ المتصلون</div>
-    ${pupilsHtml}
+    <div class="online-list-heading">الأستاذ</div>${teacherHtml}
+    <div class="online-list-heading pupils-heading">التلاميذ المتصلون</div>${pupilsHtml}
+    ${!currentUser ? '<p class="online-login-hint">سجّل الدخول كتلميذ لتحدّي زملائك.</p>' : ''}
   `;
+  listNode.querySelectorAll("[data-challenge-uid]").forEach(btn => {
+    btn.addEventListener("click", () => sendChallenge(btn.dataset.challengeUid, btn.dataset.challengeName));
+  });
+}
+
+function renderInbox() {
+  if (!inboxNode) return;
+  const now = Date.now();
+  const valid = incomingInvites.filter(inv => inv.status === "pending"
+    && timestampMs(inv.createdAt) > 0
+    && now - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS);
+  if (!currentProfile || !valid.length) {
+    inboxNode.innerHTML = "";
+    return;
+  }
+  inboxNode.innerHTML = valid.map(inv => `
+    <div class="duel-invite-card">
+      <div class="duel-invite-title">⚔️ تحدٍّ جديد من <strong>${escapeHtml(inv.fromName)}</strong></div>
+      <div class="duel-invite-sub">${escapeHtml(classLabel(inv.fromClass))} يريد منافستك لمدة 3 دقائق.</div>
+      <div class="duel-invite-actions">
+        <button type="button" class="duel-accept-btn" data-accept-invite="${escapeHtml(inv.id)}">قبول</button>
+        <button type="button" class="duel-reject-btn" data-reject-invite="${escapeHtml(inv.id)}">رفض</button>
+      </div>
+    </div>`).join("");
+  inboxNode.querySelectorAll("[data-accept-invite]").forEach(btn => {
+    btn.addEventListener("click", () => respondToInvite(btn.dataset.acceptInvite, true));
+  });
+  inboxNode.querySelectorAll("[data-reject-invite]").forEach(btn => {
+    btn.addEventListener("click", () => respondToInvite(btn.dataset.rejectInvite, false));
+  });
+}
+
+function showToast(message) {
+  let toast = document.getElementById("duelToast");
+  if (!toast) {
+    toast = document.createElement("div");
+    toast.id = "duelToast";
+    toast.style.cssText = "position:fixed;z-index:5000;bottom:20px;left:50%;transform:translateX(-50%);max-width:90vw;padding:12px 18px;border-radius:12px;background:#173b67;color:#fff;font-weight:800;box-shadow:0 8px 28px #0003;text-align:center;";
+    document.body.appendChild(toast);
+  }
+  toast.textContent = message;
+  toast.style.display = "block";
+  clearTimeout(toast._hideTimer);
+  toast._hideTimer = setTimeout(() => { toast.style.display = "none"; }, 3500);
+}
+
+async function clearMyDuelLock() {
+  if (!currentUser) return;
+  try { await deleteDoc(doc(db, "duelActive", currentUser.uid)); } catch (error) {
+    console.warn("Could not clear duel lock; it will expire automatically.", error);
+  }
+}
+
+async function sendChallenge(targetUid, targetName) {
+  if (!currentUser || !currentProfile || currentUser.email?.toLowerCase() === TEACHER_EMAIL) {
+    showToast("يجب تسجيل الدخول بحساب تلميذ لإرسال تحدٍّ.");
+    return;
+  }
+  if (sendingInvite || outgoingInviteId) {
+    showToast("لديك دعوة تحدٍّ قيد الانتظار بالفعل.");
+    return;
+  }
+  if (targetUid === currentUser.uid) return;
+  sendingInvite = true;
+  renderList();
+  try {
+    const inviteRef = doc(collection(db, "duelInvitations"));
+    const lockRef = doc(db, "duelActive", currentUser.uid);
+    await runTransaction(db, async tx => {
+      const lockSnap = await tx.get(lockRef);
+      if (lockSnap.exists() && timestampMs(lockSnap.data().createdAt) + LOCK_WINDOW_MS > Date.now()) {
+        throw new Error("أنت داخل تحدٍّ أو لديك دعوة معلّقة بالفعل.");
+      }
+      tx.set(inviteRef, {
+        fromUid: currentUser.uid,
+        fromName: currentProfile.name,
+        fromClass: currentProfile.studentClass,
+        toUid: targetUid,
+        toName: targetName,
+        toClass: pupilsClassFor(targetUid),
+        status: "pending",
+        createdAt: serverTimestamp()
+      });
+      tx.set(lockRef, { uid: currentUser.uid, inviteId: inviteRef.id, createdAt: serverTimestamp() });
+    });
+    outgoingInviteId = inviteRef.id;
+    listenToOutgoingInvite(inviteRef.id);
+    showToast("تم إرسال التحدّي. انتظر قبول اللاعب.");
+  } catch (error) {
+    console.error("Challenge invitation failed:", error);
+    showToast(error.message || "تعذر إرسال التحدّي.");
+  } finally {
+    sendingInvite = false;
+    renderList();
+  }
+}
+
+function pupilsClassFor(uid) {
+  const row = presenceRows.find(item => item.uid === uid && item.role === "student");
+  return row?.studentClass || "";
+}
+
+function listenToOutgoingInvite(inviteId) {
+  if (outgoingStop) outgoingStop();
+  outgoingStop = onSnapshot(doc(db, "duelInvitations", inviteId), async snap => {
+    if (!snap.exists()) return;
+    const invite = snap.data();
+    if (invite.status === "accepted") {
+      if (outgoingStop) outgoingStop();
+      outgoingStop = null;
+      location.href = "./unified-math-game.html?duel=" + encodeURIComponent(inviteId);
+      return;
+    }
+    if (invite.status === "rejected" || invite.status === "expired") {
+      if (outgoingStop) outgoingStop();
+      outgoingStop = null;
+      outgoingInviteId = null;
+      await clearMyDuelLock();
+      showToast(invite.status === "rejected" ? "رفض اللاعب التحدّي." : "انتهت مهلة قبول التحدّي.");
+      renderList();
+      return;
+    }
+    if (invite.status === "pending" && timestampMs(invite.createdAt) > 0
+      && Date.now() - timestampMs(invite.createdAt) > INVITE_WINDOW_MS) {
+      try {
+        await runTransaction(db, async tx => {
+          const fresh = await tx.get(doc(db, "duelInvitations", inviteId));
+          if (fresh.exists() && fresh.data().status === "pending") {
+            tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
+          }
+        });
+      } catch (error) { console.warn("Could not expire invitation:", error); }
+    }
+  });
+}
+
+async function respondToInvite(inviteId, accept) {
+  if (!currentUser || !currentProfile) return;
+  const inviteRef = doc(db, "duelInvitations", inviteId);
+  const lockRef = doc(db, "duelActive", currentUser.uid);
+  const matchRef = doc(db, "duelMatches", inviteId);
+  try {
+    await runTransaction(db, async tx => {
+      const inviteSnap = await tx.get(inviteRef);
+      if (!inviteSnap.exists()) throw new Error("الدعوة لم تعد موجودة.");
+      const invite = inviteSnap.data();
+      if (invite.status !== "pending") throw new Error("تم الرد على هذه الدعوة مسبقاً.");
+      if (Date.now() - timestampMs(invite.createdAt) > INVITE_WINDOW_MS) throw new Error("انتهت مهلة قبول الدعوة.");
+      if (!accept) {
+        tx.update(inviteRef, { status: "rejected", respondedAt: serverTimestamp() });
+        return;
+      }
+      const lockSnap = await tx.get(lockRef);
+      if (lockSnap.exists() && timestampMs(lockSnap.data().createdAt) + LOCK_WINDOW_MS > Date.now()) {
+        throw new Error("أنت داخل تحدٍّ آخر بالفعل.");
+      }
+      tx.update(inviteRef, { status: "accepted", respondedAt: serverTimestamp() });
+      tx.set(lockRef, { uid: currentUser.uid, inviteId, createdAt: serverTimestamp() });
+      tx.set(matchRef, {
+        inviteId,
+        p1Uid: invite.fromUid, p1Name: invite.fromName, p1Class: invite.fromClass,
+        p2Uid: invite.toUid, p2Name: invite.toName, p2Class: invite.toClass,
+        status: "active",
+        startedAt: serverTimestamp(),
+        p1Score: 0, p2Score: 0,
+        p1ScoreUpdatedAt: serverTimestamp(),
+        p2ScoreUpdatedAt: serverTimestamp(),
+        winnerUid: null, completedAt: null,
+        statsAppliedFor: []
+      });
+    });
+    if (accept) {
+      location.href = "./unified-math-game.html?duel=" + encodeURIComponent(inviteId);
+    } else {
+      showToast("تم رفض التحدّي.");
+      incomingInvites = incomingInvites.filter(inv => inv.id !== inviteId);
+      renderInbox();
+    }
+  } catch (error) {
+    console.error("Challenge response failed:", error);
+    showToast(error.message || "تعذر الرد على التحدّي.");
+  }
+}
+
+async function applyDuelStats(matchId) {
+  if (!currentUser || !db) return;
+  const matchRef = doc(db, "duelMatches", matchId);
+  const statsRef = doc(db, "challengeStats", currentUser.uid);
+  try {
+    await runTransaction(db, async tx => {
+      const matchSnap = await tx.get(matchRef);
+      if (!matchSnap.exists()) return;
+      const match = matchSnap.data();
+      if (match.status !== "completed"
+        || ![match.p1Uid, match.p2Uid].includes(currentUser.uid)
+        || (match.statsAppliedFor || []).includes(currentUser.uid)) return;
+      const statsSnap = await tx.get(statsRef);
+      const old = statsSnap.exists() ? statsSnap.data() : { wins: 0, losses: 0, draws: 0 };
+      const win = match.winnerUid === currentUser.uid;
+      const draw = match.winnerUid == null;
+      const next = {
+        wins: (Number(old.wins) || 0) + (win ? 1 : 0),
+        losses: (Number(old.losses) || 0) + (!win && !draw ? 1 : 0),
+        draws: (Number(old.draws) || 0) + (draw ? 1 : 0),
+        lastMatchId: matchId,
+        updatedAt: serverTimestamp()
+      };
+      tx.update(matchRef, { statsAppliedFor: [...(match.statsAppliedFor || []), currentUser.uid] });
+      tx.set(statsRef, next);
+    });
+  } catch (error) {
+    console.warn("Could not update public challenge statistics:", error);
+  }
+}
+
+async function reconcileCompletedDuels(uid) {
+  if (!uid) return;
+  try {
+    const [asFirst, asSecond] = await Promise.all([
+      getDocs(query(collection(db, "duelMatches"), where("p1Uid", "==", uid))),
+      getDocs(query(collection(db, "duelMatches"), where("p2Uid", "==", uid)))
+    ]);
+    const matches = [...asFirst.docs, ...asSecond.docs];
+    for (const snap of matches) {
+      if (snap.data().status === "completed" && !(snap.data().statsAppliedFor || []).includes(uid)) {
+        await applyDuelStats(snap.id);
+      }
+    }
+  } catch (error) {
+    console.warn("Could not reconcile completed duels:", error);
+  }
 }
 
 onSnapshot(collection(db, "onlinePresence"), snapshot => {
@@ -148,7 +388,7 @@ onSnapshot(collection(db, "challengeStats"), snapshot => {
   statsReady = true;
   renderList();
 });
-setInterval(renderList, 10_000);
+setInterval(() => { renderList(); renderInbox(); }, 5_000);
 
 async function stopPresence() {
   if (heartbeatTimer) clearInterval(heartbeatTimer);
@@ -173,45 +413,63 @@ async function startPresence(user) {
   if (isTeacher) {
     identity = { uid: user.uid, role: "teacher", name: "الأستاذ", studentClass: "" };
   } else {
-    try {
-      const profile = await getDoc(doc(db, "studentProfiles", user.uid));
-      if (!profile.exists()) {
-        await stopPresence();
-        return;
-      }
-      const data = profile.data();
-      identity = {
-        uid: user.uid, role: "student",
-        name: String(data.name || "").slice(0, 100),
-        studentClass: String(data.studentClass || "")
-      };
-    } catch (error) {
-      console.warn("Could not load profile for online presence:", error);
-      return;
-    }
+    const profileSnap = await getDoc(doc(db, "studentProfiles", user.uid));
+    if (!profileSnap.exists()) { await stopPresence(); return; }
+    const data = profileSnap.data();
+    identity = {
+      uid: user.uid, role: "student",
+      name: String(data.name || "").slice(0, 100),
+      studentClass: String(data.studentClass || "")
+    };
+    currentProfile = data;
   }
   if (activeUid === user.uid && lastIdentity) return;
   await stopPresence();
-  const tabId = (globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`);
+  const tabId = globalThis.crypto?.randomUUID?.() || `${Date.now()}_${Math.random().toString(36).slice(2)}`;
   const presenceRef = doc(db, "onlinePresence", `${user.uid}__${tabId}`);
   activeUid = user.uid;
   activePresenceRef = presenceRef;
   lastIdentity = identity;
   const heartbeat = async () => {
-    try {
-      await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() });
-    } catch (error) {
-      console.warn("Online presence heartbeat failed:", error);
-    }
+    try { await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() }); }
+    catch (error) { console.warn("Online presence heartbeat failed:", error); }
   };
   await heartbeat();
   heartbeatTimer = setInterval(heartbeat, HEARTBEAT_MS);
 }
-onAuthStateChanged(auth, user => {
-  startPresence(user).catch(error => console.error("Presence startup failed:", error));
-});
-window.addEventListener("pagehide", () => {
-  if (activePresenceRef) deleteDoc(activePresenceRef).catch(() => {});
+function setupInviteListeners(user) {
+  if (incomingStop) incomingStop();
+  if (outgoingStop) outgoingStop();
+  incomingStop = outgoingStop = null;
+  outgoingInviteId = null;
+  if (!user || user.email?.toLowerCase() === TEACHER_EMAIL) {
+    currentProfile = null;
+    incomingInvites = [];
+    renderList(); renderInbox();
+    return;
+  }
+  incomingStop = onSnapshot(query(collection(db, "duelInvitations"), where("toUid", "==", user.uid)), snapshot => {
+    incomingInvites = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    renderInbox();
+  }, error => console.warn("Incoming duel invitations unavailable:", error));
+  reconcileCompletedDuels(user.uid);
+}
+onAuthStateChanged(auth, async user => {
+  currentUser = user || null;
+  currentProfile = null;
+  if (!user) {
+    setupInviteListeners(null);
+    await stopPresence();
+    renderList(); renderInbox();
+    return;
+  }
+  try {
+    await startPresence(user);
+  } catch (error) {
+    console.warn("Online presence startup failed:", error);
+  }
+  setupInviteListeners(user);
+  renderList(); renderInbox();
 });
 
 const style = document.createElement("style");
@@ -232,6 +490,18 @@ style.textContent = `
   #onlinePlayersModal .online-wins { color:#16a34a; }
   #onlinePlayersModal .online-losses { color:#dc2626; }
   #onlinePlayersModal .online-empty { text-align:center;padding:16px;color:#94a3b8;font-size:13px; }
-  @media(max-width:430px) { #onlinePlayersModal .online-person { align-items:flex-start; } #onlinePlayersModal .online-person-meta { flex-direction:column;align-items:flex-end;gap:5px; } }
+  #onlinePlayersModal .online-login-hint { text-align:center;color:#64748b;font-size:11px;margin:10px 0 0; }
+  #onlinePlayersModal .duel-challenge-btn,#onlinePlayersModal .duel-accept-btn { background:#2563eb;color:#fff;border:0;border-radius:9px;padding:7px 10px;font-size:11px;font-weight:900;white-space:nowrap; }
+  #onlinePlayersModal .duel-challenge-btn:disabled { opacity:.45; }
+  #onlinePlayersModal .duel-invite-card { background:#eff6ff;border:1px solid #93c5fd;border-radius:13px;padding:12px;margin:8px 0; }
+  #onlinePlayersModal .duel-invite-title { color:#173b67;font-weight:800;font-size:13px; }
+  #onlinePlayersModal .duel-invite-sub { color:#64748b;font-size:11px;margin-top:5px; }
+  #onlinePlayersModal .duel-invite-actions { display:flex;gap:8px;margin-top:10px; }
+  #onlinePlayersModal .duel-accept-btn { background:#16a34a;flex:1; }
+  #onlinePlayersModal .duel-reject-btn { background:#fee2e2;color:#991b1b;border:0;border-radius:9px;padding:7px 10px;font-size:11px;font-weight:900;flex:1; }
+  @media(max-width:520px) {
+    #onlinePlayersModal .online-person { align-items:flex-start; }
+    #onlinePlayersModal .online-person-meta { flex-direction:column;align-items:flex-end;gap:5px; }
+  }
 `;
 document.head.appendChild(style);
