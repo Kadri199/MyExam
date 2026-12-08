@@ -529,6 +529,49 @@ function setupInviteListeners(user) {
   }, error => console.warn("Incoming duel invitations unavailable:", error));
   reconcileCompletedDuels(user.uid);
 }
+async function restoreDuelSession(user) {
+  if (!user || user.email?.toLowerCase() === TEACHER_EMAIL
+    || location.pathname.toLowerCase().includes("unified-math-game.html")) return;
+  try {
+    const lockRef = doc(db, "duelActive", user.uid);
+    const lockSnap = await getDoc(lockRef);
+    if (!lockSnap.exists()) return;
+    const lock = lockSnap.data();
+    const inviteId = lock.inviteId;
+    if (!inviteId) { await deleteDoc(lockRef); return; }
+
+    const matchSnap = await getDoc(doc(db, "duelMatches", inviteId));
+    if (matchSnap.exists()) {
+      location.href = "./unified-math-game.html?duel=" + encodeURIComponent(inviteId);
+      return;
+    }
+
+    const inviteRef = doc(db, "duelInvitations", inviteId);
+    const inviteSnap = await getDoc(inviteRef);
+    if (!inviteSnap.exists()) { await deleteDoc(lockRef); return; }
+    const invite = inviteSnap.data();
+    if (invite.status === "pending" && timestampMs(invite.createdAt) > 0
+      && Date.now() - timestampMs(invite.createdAt) <= INVITE_WINDOW_MS) {
+      outgoingInviteId = inviteId;
+      listenToOutgoingInvite(inviteId);
+      return;
+    }
+    if (invite.status === "pending" && invite.fromUid === user.uid) {
+      try {
+        await runTransaction(db, async tx => {
+          const fresh = await tx.get(inviteRef);
+          if (fresh.exists() && fresh.data().status === "pending") {
+            tx.update(inviteRef, { status: "expired", respondedAt: serverTimestamp() });
+          }
+        });
+      } catch (error) { console.warn("Could not expire restored invitation:", error); }
+    }
+    await deleteDoc(lockRef);
+  } catch (error) {
+    console.warn("Could not restore the previous duel state:", error);
+  }
+}
+
 onAuthStateChanged(auth, async user => {
   currentUser = user || null;
   currentProfile = null;
@@ -544,6 +587,7 @@ onAuthStateChanged(auth, async user => {
     console.warn("Online presence startup failed:", error);
   }
   setupInviteListeners(user);
+  await restoreDuelSession(user);
   renderList(); renderInbox();
 });
 
