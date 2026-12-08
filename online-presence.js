@@ -17,8 +17,8 @@ const summaryNode = document.getElementById("onlinePlayersSummary");
 const closeButton = document.getElementById("closeOnlinePlayersModal");
 const inboxNode = document.getElementById("duelInbox");
 const TEACHER_EMAIL = "afterdark706@gmail.com";
-const ONLINE_WINDOW_MS = 75_000;
-const HEARTBEAT_MS = 25_000;
+const ONLINE_WINDOW_MS = 150_000;
+const HEARTBEAT_MS = 60_000;
 const INVITE_WINDOW_MS = 30_000;
 const LOCK_WINDOW_MS = 210_000;
 
@@ -382,10 +382,11 @@ async function reconcileCompletedDuels(uid) {
       if (match.status === "active" && Date.now() >= timestampMs(match.startedAt) + 180500) {
         await finalizeExpiredDuel(snap.id);
       }
-      if (match.status === "completed" && !(match.statsAppliedFor || []).includes(uid)) {
+      if (match.status === "completed" || (match.status === "active" && Date.now() >= timestampMs(match.startedAt) + 180500)) {
         await applyDuelStats(snap.id);
-      } else if (match.status === "active" && Date.now() >= timestampMs(match.startedAt) + 180500) {
-        await applyDuelStats(snap.id);
+        try { await deleteDoc(doc(db, "duelActive", uid)); } catch (error) {
+          console.warn("Duel lock cleanup will happen automatically:", error);
+        }
       }
     }
   } catch (error) {
