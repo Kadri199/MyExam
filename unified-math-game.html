@@ -17,6 +17,13 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.option{border:2px solid #dbeafe;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px;font-size:1.05rem;font-weight:800;cursor:pointer;min-height:58px}.option:hover{border-color:#2563eb}.option:disabled{opacity:.7;cursor:default}.option.correct{background:#dcfce7;border-color:#16a34a;box-shadow:0 0 0 3px #22c55e55,0 0 22px 7px #22c55e99;animation:greenPulse .65s ease-in-out 2}.option.wrong{background:#fee2e2;border-color:#dc2626;box-shadow:0 0 0 3px #ef444455,0 0 22px 7px #ef444499;animation:redPulse .25s ease-in-out 3}@keyframes greenPulse{50%{box-shadow:0 0 0 5px #22c55e66,0 0 30px 12px #22c55ecc}}@keyframes redPulse{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 #feedback{min-height:38px;text-align:center;font-weight:800;margin:12px 0;line-height:1.7}.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:13px;padding:12px 18px;font-size:1rem;font-weight:bold;cursor:pointer}.primary{background:#2563eb;color:#fff}.secondary{background:#e2e8f0;color:#1e293b}.danger{background:#fee2e2;color:#991b1b}button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 #heartGate{text-align:center;border:2px solid #fca5a5;background:#fff7f7}.gateTime{font-size:2rem;font-weight:900;color:#b91c1c}.small{font-size:.9rem}.rankRow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f8fafc;padding:10px 12px;border-radius:12px;margin:7px 0}.rankRow .place{font-size:1.2rem;font-weight:900;color:#1d4ed8;min-width:34px}.rankRow .score{font-weight:900;color:#047857}.note{background:#fffbeb;color:#92400e;border-radius:12px;padding:12px;line-height:1.8}
+#duelHud{background:linear-gradient(110deg,#eff6ff,#f0fdf4);border:1px solid #93c5fd;border-radius:16px;padding:13px 15px;margin:10px 0 16px;text-align:center}
+#duelHud .duel-timer{font-size:2rem;font-weight:1000;color:#173b67;font-variant-numeric:tabular-nums}
+#duelHud .duel-scoreline{display:flex;justify-content:center;gap:20px;flex-wrap:wrap;color:#334155;font-weight:800;font-size:.9rem}
+#duelHud .duel-self{color:#15803d}#duelHud .duel-other{color:#1d4ed8}
+#duelLoading{padding:14px;text-align:center;background:#eff6ff;color:#173b67;border-radius:12px;font-weight:800}
+#duelResult{padding:18px;text-align:center;border-radius:16px;background:#f8fafc;border:1px solid #cbd5e1;margin:12px 0}
+#duelResult strong{font-size:1.35rem;color:#173b67}
 @media(max-width:520px){.card{padding:17px 13px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.options{grid-template-columns:repeat(2,minmax(0,1fr))}.option{min-height:50px;padding:12px 8px;font-size:.98rem;overflow-wrap:anywhere}}
 </style>
 </head>
@@ -33,6 +40,17 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <div class="stat"><span>سؤال المرحلة</span><strong id="questionNo">1 / 4</strong></div>
 <div class="stat"><span>الحساب</span><strong id="player">ضيف</strong></div>
 </div>
+<div id="duelHud" class="hidden" aria-live="polite">
+  <div style="font-weight:900;color:#173b67;margin-bottom:3px;">⚔️ مواجهة مباشرة</div>
+  <div class="duel-timer" id="duelTimer">03:00</div>
+  <div class="duel-scoreline">
+    <span class="duel-self" id="duelMyScore">نقاطك: 0</span>
+    <span class="duel-other" id="duelOpponentScore">المنافس: 0</span>
+  </div>
+  <div id="duelOpponentName" class="sub small" style="margin-top:4px;"></div>
+</div>
+<div id="duelLoading" class="hidden">جارٍ تجهيز المواجهة...</div>
+<div id="duelResult" class="hidden"></div>
 <div class="rankPanel" id="rankPanel">
  <div><div class="rankMeta">رتبتك الحالية</div><div class="rankName" id="rankName">مبتدئ</div></div>
  <div style="flex:1;min-width:120px;max-width:260px"><div class="rankMeta" id="rankNextText">الرتبة التالية: مجتهد</div><div class="rankTrack"><div id="rankProgress"></div></div></div>
@@ -76,7 +94,7 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 </main>
 <script type="module">
 let db=null,auth=null,onAuthStateChanged=null;
-let doc,getDoc,setDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction;
+let doc,getDoc,setDoc,deleteDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction;
 try{
  const [appMod,firestoreMod,authMod,configMod]=await Promise.all([
   import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
@@ -86,17 +104,21 @@ try{
  ]);
  const app=appMod.initializeApp(configMod.firebaseConfig);
  db=firestoreMod.getFirestore(app);auth=authMod.getAuth(app);
- ({doc,getDoc,setDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction}=firestoreMod);
+ ({doc,getDoc,setDoc,deleteDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction}=firestoreMod);
  onAuthStateChanged=authMod.onAuthStateChanged;
 }catch(e){console.warn("Firebase unavailable; starting local guest game",e);}
 const $=id=>document.getElementById(id);
 const STORE="kadri_unified_math_game_v1", REGEN=180000;
 const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
+const DUEL_ID=new URLSearchParams(location.search).get("duel");
+const duelMode=!!DUEL_ID;
+let duelReady=false,duelMatchRef=null,duelMatchStop=null,duelMatchData=null;
+let duelEarnedScore=0,duelTimerTicker=null,duelFinalizePending=false,duelStatsDone=false;
 const domains=["الضرب","الكسور العشرية","الهندسة","ضرب الأعداد العشرية"];
 let state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
 let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
-function readState(){if(FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(3,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
-function saveState(){if(FORCE_GUEST)return;localStorage.setItem(STORE,JSON.stringify(state));}
+function readState(){if(duelMode||FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(3,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
+function saveState(){if(duelMode||FORCE_GUEST)return;localStorage.setItem(STORE,JSON.stringify(state));}
 function rnd(n){return Math.floor(Math.random()*n);}
 function pick(arr){return arr[rnd(arr.length)];}
 function fmt(n){return String(Number(Number(n).toFixed(4))).replace(".", "٫");}
@@ -298,6 +320,165 @@ const RANKS=[
  {min:9401,max:9900,name:"سيد الأرقام"},
  {min:9901,max:10400,name:"إمبراطور الرياضيات"}
 ];
+
+function timestampMillis(value){
+  if(value&&typeof value.toMillis==="function")return value.toMillis();
+  if(value&&typeof value.seconds==="number")return value.seconds*1000;
+  return 0;
+}
+function showDuelUnavailable(message){
+  $("duelLoading").classList.remove("hidden");
+  $("duelLoading").textContent=message;
+  $("playArea").classList.add("hidden");
+  $("heartGate").classList.add("hidden");
+  $("stageNotice").classList.add("hidden");
+  $("finish").classList.add("hidden");
+}
+function renderDuelHud(){
+  if(!duelMode||!duelMatchData)return;
+  const first=duelMatchData.p1Uid===authUid;
+  const mine=Number(first?duelMatchData.p1Score:duelMatchData.p2Score)||0;
+  const other=Number(first?duelMatchData.p2Score:duelMatchData.p1Score)||0;
+  duelEarnedScore=mine;
+  $("score").textContent=String(mine);
+  $("duelMyScore").textContent="نقاطك: "+mine;
+  $("duelOpponentScore").textContent="المنافس: "+other;
+  $("duelOpponentName").textContent="منافسك: "+(first?duelMatchData.p2Name:duelMatchData.p1Name);
+  const start=timestampMillis(duelMatchData.startedAt);
+  const remaining=Math.max(0,180000-(Date.now()-start));
+  const seconds=Math.ceil(remaining/1000);
+  $("duelTimer").textContent=String(Math.floor(seconds/60)).padStart(2,"0")+":"+String(seconds%60).padStart(2,"0");
+  if(duelMatchData.status==="active"&&remaining<=0)finalizeDuelMatch();
+}
+async function saveDuelPoints(points){
+  if(!duelMatchRef||!duelReady)throw new Error("المواجهة غير جاهزة.");
+  const first=duelMatchData.p1Uid===authUid;
+  const scoreField=first?"p1Score":"p2Score";
+  const timeField=first?"p1ScoreUpdatedAt":"p2ScoreUpdatedAt";
+  const last=timestampMillis(duelMatchData[timeField])||timestampMillis(duelMatchData.startedAt);
+  const wait=Math.max(0,last+1150-Date.now());
+  if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
+  const result=await runTransaction(db,async tx=>{
+    const snap=await tx.get(duelMatchRef);
+    if(!snap.exists())throw new Error("لم يتم العثور على المواجهة.");
+    const data=snap.data();
+    if(data.status!=="active")throw new Error("انتهت المواجهة.");
+    if(Date.now()>=timestampMillis(data.startedAt)+180000)throw new Error("انتهى وقت المواجهة.");
+    if(![data.p1Uid,data.p2Uid].includes(authUid))throw new Error("أنت لست مشاركاً في هذه المواجهة.");
+    const next=(Number(data[scoreField])||0)+points;
+    tx.update(duelMatchRef,{[scoreField]:next,[timeField]:serverTimestamp()});
+    return next;
+  });
+  return result;
+}
+async function applyDuelStats(matchId){
+  if(duelStatsDone||!authUid)return;
+  const statsRef=doc(db,"challengeStats",authUid);
+  try{
+    await runTransaction(db,async tx=>{
+      const matchSnap=await tx.get(duelMatchRef);
+      if(!matchSnap.exists())return;
+      const match=matchSnap.data();
+      if(match.status!=="completed"||![match.p1Uid,match.p2Uid].includes(authUid)||(match.statsAppliedFor||[]).includes(authUid))return;
+      const statsSnap=await tx.get(statsRef);
+      const old=statsSnap.exists()?statsSnap.data():{wins:0,losses:0,draws:0};
+      const win=match.winnerUid===authUid,draw=match.winnerUid==null;
+      tx.update(duelMatchRef,{statsAppliedFor:[...(match.statsAppliedFor||[]),authUid]});
+      tx.set(statsRef,{
+        wins:(Number(old.wins)||0)+(win?1:0),
+        losses:(Number(old.losses)||0)+(!win&&!draw?1:0),
+        draws:(Number(old.draws)||0)+(draw?1:0),
+        lastMatchId:matchId,
+        updatedAt:serverTimestamp()
+      });
+    });
+    duelStatsDone=true;
+  }catch(error){console.warn("Duel statistics update failed:",error);}
+}
+async function clearDuelLock(){
+  if(!authUid)return;
+  try{await deleteDoc(doc(db,"duelActive",authUid));}
+  catch(error){console.warn("Duel lock will expire automatically:",error);}
+}
+function showDuelResult(match){
+  if(duelMatchStop){duelMatchStop();duelMatchStop=null;}
+  if(duelTimerTicker){clearInterval(duelTimerTicker);duelTimerTicker=null;}
+  duelReady=false;
+  $("duelLoading").classList.add("hidden");
+  $("playArea").classList.add("hidden");
+  $("heartGate").classList.add("hidden");
+  $("stageNotice").classList.add("hidden");
+  $("finish").classList.remove("hidden");
+  const first=match.p1Uid===authUid;
+  const myScore=Number(first?match.p1Score:match.p2Score)||0;
+  const opponentScore=Number(first?match.p2Score:match.p1Score)||0;
+  const opponent=first?match.p2Name:match.p1Name;
+  const winner=match.winnerUid===authUid;
+  const draw=match.winnerUid==null;
+  const headline=draw?"🤝 تعادل!":winner?"🏆 فزت بالمواجهة!":"المواجهة انتهت — حظاً أوفر!";
+  $("finishText").textContent=headline+" نتيجتك "+myScore+" مقابل "+opponentScore+" أمام "+opponent+".";
+  $("duelResult").classList.remove("hidden");
+  $("duelResult").innerHTML="<strong>"+headline+"</strong><p style='margin:8px 0;color:#334155;font-weight:800'>"+myScore+" — "+opponentScore+"</p><p style='margin:0;color:#64748b'>"+opponent+"</p>";
+  $("finish").querySelector(".actions")?.classList.add("hidden");
+  $("duelHud").classList.remove("hidden");
+  $("duelTimer").textContent="00:00";
+  $("duelMyScore").textContent="نقاطك: "+myScore;
+  $("duelOpponentScore").textContent="المنافس: "+opponentScore;
+  applyDuelStats(DUEL_ID).finally(clearDuelLock);
+}
+async function finalizeDuelMatch(){
+  if(duelFinalizePending||!duelMatchRef||!duelMatchData||duelMatchData.status!=="active")return;
+  const start=timestampMillis(duelMatchData.startedAt);
+  if(Date.now()<start+180000){return;}
+  duelFinalizePending=true;
+  try{
+    await runTransaction(db,async tx=>{
+      const snap=await tx.get(duelMatchRef);
+      if(!snap.exists()||snap.data().status!=="active")return;
+      const data=snap.data();
+      if(Date.now()<timestampMillis(data.startedAt)+180000)throw new Error("لم ينته الوقت بعد.");
+      const winnerUid=data.p1Score>data.p2Score?data.p1Uid:(data.p2Score>data.p1Score?data.p2Uid:null);
+      tx.update(duelMatchRef,{status:"completed",winnerUid,completedAt:serverTimestamp()});
+    });
+  }catch(error){
+    console.warn("Duel finalization retry:",error);
+    setTimeout(()=>{duelFinalizePending=false;finalizeDuelMatch();},900);
+    return;
+  }
+  duelFinalizePending=false;
+}
+async function startDuelMatch(){
+  duelMatchRef=doc(db,"duelMatches",DUEL_ID);
+  const snap=await getDoc(duelMatchRef);
+  if(!snap.exists())throw new Error("المواجهة غير موجودة أو انتهت صلاحية الدعوة.");
+  const match=snap.data();
+  if(![match.p1Uid,match.p2Uid].includes(authUid))throw new Error("هذه المواجهة ليست مخصّصة لحسابك.");
+  duelMatchData=match;
+  $("duelLoading").classList.add("hidden");
+  $("rankPanel").classList.add("hidden");
+  $("leaderboard").classList.add("hidden");
+  $("player").textContent=profile.name||"تلميذ";
+  if(match.status==="completed"){
+    showDuelResult(match);
+    return;
+  }
+  if(match.status!=="active")throw new Error("هذه المواجهة غير نشطة.");
+  const first=match.p1Uid===authUid;
+  duelEarnedScore=Number(first?match.p1Score:match.p2Score)||0;
+  state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
+  duelReady=true;
+  render();
+  showQuestion();
+  renderDuelHud();
+  duelTimerTicker=setInterval(renderDuelHud,250);
+  duelMatchStop=onSnapshot(duelMatchRef,async matchSnap=>{
+    if(!matchSnap.exists())return;
+    duelMatchData=matchSnap.data();
+    renderDuelHud();
+    if(duelMatchData.status==="completed")showDuelResult(duelMatchData);
+  },error=>showDuelUnavailable("انقطع الاتصال بالمواجهة: "+error.message));
+}
+
 function rankInfo(points){
  const p=Math.max(0,Math.floor(Number(points)||0));
  let i=RANKS.findIndex(r=>p>=r.min&&p<=r.max);
@@ -309,7 +490,7 @@ function rankInfo(points){
  return {name:r.name,next:next?next.name:"إمبراطور الرياضيات 2",min:r.min,max:r.max};
 }
 function render(){
-$("stage").textContent=state.stage;$("score").textContent=state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
+$("stage").textContent=state.stage;$("score").textContent=duelMode?duelEarnedScore:state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
 $("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(3-state.hearts);
 $("bar").style.width=(state.slot/4*100)+"%";
 const r=rankInfo(state.score),span=r.max-r.min+1,progress=Math.min(100,Math.max(0,(state.score-r.min+1)/span*100));
@@ -319,6 +500,7 @@ $("rankProgress").style.width=progress+"%";
 
 }
 function showQuestion(){
+if(duelMode&&(!duelReady||!duelMatchData||duelMatchData.status!=="active"))return;
 $("stageNotice").classList.add("hidden");
 if(state.hearts<=0){showGate();return;}
 answerLocked=false;current=makeQuestion(state.stage,state.slot);
@@ -333,7 +515,7 @@ current.opts.forEach(opt=>{const b=document.createElement("button");b.className=
 $("playArea").classList.remove("hidden");$("finish").classList.add("hidden");$("heartGate").classList.add("hidden");render();
 }
 async function syncScore(){
-if(!authUid||!profile||!db)return;
+if(duelMode||!authUid||!profile||!db)return;
 try{
 const ref=doc(db,"unifiedGameScores",authUid);
 await runTransaction(db,async tx=>{
@@ -341,22 +523,27 @@ const snap=await tx.get(ref);
 tx.set(ref,{uid:authUid,name:profile.name,studentClass:profile.studentClass,score:state.score,updatedAt:serverTimestamp()});
 });
 }catch(e){console.warn("Could not sync leaderboard score",e);$("rankStatus").textContent="تعذّر حفظ الترتيب حالياً. تحقق من قواعد Firestore.";}}
-function answer(opt,button){
-if(answerLocked)return;answerLocked=true;
+async function answer(opt,button){
+if(answerLocked|| (duelMode&&(!duelReady||!duelMatchData||duelMatchData.status!=="active")))return;answerLocked=true;
 const buttons=Array.from($("options").querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
 const good=normAnswer(opt)===normAnswer(current.a);
 playAnswerSound(good);
 if(good){
 button.classList.add("correct");
 $("feedback").textContent="إجابة صحيحة! +"+current.points+" نقطة.";
-state.score=Math.max(0,state.score+current.points);state.slot++;
+state.score=Math.max(0,state.score+current.points);
+if(duelMode){try{duelEarnedScore=await saveDuelPoints(current.points);}catch(error){console.warn("Duel score could not be saved:",error);$("feedback").textContent="إجابة صحيحة، لكن تعذر تسجيل نقاط المواجهة. أعد المحاولة بعد لحظة.";} }
+state.slot++;
 const completedStage=state.slot>=4;
 if(completedStage){state.slot=0;state.stage++;}
 saveState();render();syncScore();
 if(completedStage){
+if(duelMode){setTimeout(()=>showQuestion(),650);}
+else{
 $("playArea").classList.add("hidden");
 $("stageNotice").classList.remove("hidden");
 $("nextStageNumber").textContent=state.stage;
+}
 }else{
 setTimeout(()=>showQuestion(),1000);
 }
@@ -392,9 +579,38 @@ function resetGame(){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:tr
 $("goNextStage").addEventListener("click",showQuestion);
 $("quit").addEventListener("click",finishRound);$("continue").addEventListener("click",showQuestion);$("reset").addEventListener("click",resetGame);
 $("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
-readState();applyRegen();saveState();showQuestion();regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
+if(duelMode){
+  readState();
+  $("rankPanel").classList.add("hidden");
+  $("leaderboard").classList.add("hidden");
+  $("duelHud").classList.remove("hidden");
+  $("duelLoading").classList.remove("hidden");
+  $("playArea").classList.add("hidden");
+  $("quit").classList.add("hidden");
+  $("continue").classList.add("hidden");
+  $("reset").classList.add("hidden");
+}else{
+  readState();applyRegen();saveState();showQuestion();
+  regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
+}
 if(auth&&onAuthStateChanged) onAuthStateChanged(auth,async user=>{
-authUid=!FORCE_GUEST&&user&&user.email!=="afterdark706@gmail.com"?user.uid:null;profile=null;
+authUid=!FORCE_GUEST&&user&&user.email?.toLowerCase()!=="afterdark706@gmail.com"?user.uid:null;profile=null;
+if(duelMode){
+  if(!authUid){
+    showDuelUnavailable("يجب تسجيل الدخول بحساب تلميذ للمشاركة في المواجهة.");
+    return;
+  }
+  try{
+    const duelProfile=await getDoc(doc(db,"studentProfiles",authUid));
+    if(!duelProfile.exists())throw new Error("لم يتم العثور على ملف التلميذ.");
+    profile=duelProfile.data();
+    await startDuelMatch();
+  }catch(error){
+    console.error("Duel setup failed:",error);
+    showDuelUnavailable(error.message||"تعذر تجهيز المواجهة.");
+  }
+  return;
+}
 if(rankStop){rankStop();rankStop=null;}
 if(authUid){
 try{
