@@ -87,49 +87,63 @@ function pick(arr){return arr[rnd(arr.length)];}
 function fmt(n){return String(Number(Number(n).toFixed(4))).replace(".", "٫");}
 function decoySet(answer,spread){let set=new Set([Number(answer)]);let tries=0;while(set.size<4&&tries++<100){let d=(rnd(2)?1:-1)*(rnd(Math.max(2,spread))+1);let v=Number((Number(answer)+d).toFixed(4));if(v>=0)set.add(v);}while(set.size<4)set.add(Number(answer)+set.size+1);return Array.from(set).sort(()=>Math.random()-.5);}
 function makeQuestion(stage,slot){
-const d=stage, mult=1+Math.floor((d-1)/3), choices=[], domain=domains[slot];let q="",a=0,ex="";
-if(slot===0){
- let x,y,decimal=stage>=3&&Math.random()<Math.min(.6,.15+stage*.025);
- if(decimal){x=Number((rnd(90+stage*10)/10+0.1).toFixed(1));y=Number((rnd(9+stage)/10+0.1).toFixed(1));}
- else{x=1+rnd(9*mult);y=1+rnd(9*mult);}
- a=Number((x*y).toFixed(4));q=fmt(x)+" × "+fmt(y)+" = ؟";ex="نضرب العددين، ونراعي المنازل العشرية عند الحاجة.";
-}else if(slot===1){
- let vals;
- if(stage<3){vals=[Number((rnd(90)/10).toFixed(1)),Number((rnd(900)/100).toFixed(2)),Number((rnd(90)/10).toFixed(1))];}
- else{const digits=Math.min(6,2+Math.floor(stage/3)),range=Math.max(100,stage*100);vals=[Number((Math.random()*range).toFixed(digits)),Number((Math.random()*range).toFixed(digits)),Number((Math.random()*range).toFixed(digits))];}
- const target=pick(vals);const bigger=vals.filter(v=>v>target);const smaller=vals.filter(v=>v<target);
- if(Math.random()<.5){a=target;q="ما العدد الأكبر؟ "+vals.map(fmt).join(" ؛ ");a=Math.max(...vals);ex="نقارن الأجزاء الصحيحة ثم الأجزاء العشرية من اليسار إلى اليمين.";}
- else{a=Math.min(...vals);q="ما العدد الأصغر؟ "+vals.map(fmt).join(" ؛ ");ex="نقارن الأجزاء الصحيحة ثم الأجزاء العشرية من اليسار إلى اليمين.";}
-}else if(slot===2){
- const pool=[
- ["ما الذي له طرفان محددان؟","القطعة المستقيمة","المستقيم","نصف المستقيم","المدوّر","القطعة المستقيمة محصورة بين طرفين."],
- ["ما الذي يمتد في الاتجاهين دون نهاية؟","المستقيم","القطعة المستقيمة","نصف المستقيم","النقطة","المستقيم لا نهائي من الجهتين."],
- ["ما الأداة المناسبة لنقل طول قطعة؟","المدور","المسطرة المدرجة فقط","المنقلة","الممحاة","نستعمل المدور للحفاظ على طول القطعة."],
- ["متى يكون مستقيمان متعامدين؟","عندما يصنعان زاوية قائمة","عندما لا يلتقيان","عندما يكونان متوازيين","عندما يصنعان زاوية حادة","التعامد هو تقاطع بزاوية قائمة."],
- ["متى تكون نقطتان وثالثة مستقيمية؟","عندما تقع على مستقيم واحد","عندما تشكل مثلثاً","عندما تقع على دائرة","عندما تكون متباعدة","النقاط المستقيمية تقع على نفس المستقيم."],
- ["إذا كانت M منتصف [AB] فما العلاقة؟","AM = MB","AM > MB","AB = AM","M خارج [AB]","المنتصف يقسم القطعة إلى جزأين متقايسين."],
- ["محيط مربع طول ضلعه "+(2+d)+" سم يساوي؟",String(4*(2+d))+" سم",String(2*(2+d))+" سم",String((2+d)*(2+d))+" سم",String(4+(2+d))+" سم","محيط المربع يساوي أربعة أضعاف طول ضلعه."],
- ["مجموع زوايا المثلث يساوي؟","180°","90°","360°","270°","مجموع الزوايا الداخلية لأي مثلث يساوي 180 درجة."]
- ];
- const item=pick(pool.slice(0,Math.min(pool.length,4+Math.floor(stage/2))));q=item[0];a=item[1];choices.push(item[2],item[3],item[4]);ex=item[5];
-}else{
- const pool=[
- ["أكمل النمط: 2، 4، 6، 8، ؟","10",["9","12","14"],"نضيف 2 في كل مرة."],
- ["ما العدد المختلف: 3، 6، 9، 11، 12؟","11",["6","9","12"],"11 ليس من مضاعفات 3."],
- ["أكمل: 5، 10، 20، 40، ؟","80",["45","60","100"],"نضاعف العدد السابق."],
- ["إذا كان □ + 7 = 15، فما □؟","8",["7","9","22"],"نطرح 7 من 15."],
- ["إذا كان 3 × □ = "+(12+d*3)+"، فما □؟",String(4+d),[String(3+d),String(5+d),String(12+d*3)],"نقسم الناتج على 3."],
- ["أكمل: 1، 4، 9، 16، ؟","25",["20","24","36"],"هذه مربعات الأعداد الطبيعية: 1²، 2²، 3²، 4²، 5²."],
- ["ما العدد الذي إذا ضُرب في 4 ثم أضيف 3 أصبح "+(4*(d+3)+3)+"؟",String(d+3),[String(d+2),String(d+4),String(4*(d+3))],"نطرح 3 ثم نقسم على 4."],
- ["أكمل النمط: 100، 90، 80، 70، ؟","60",["65","50","75"],"نطرح 10 في كل خطوة."]
- ];
- const item=pick(pool.slice(0,Math.min(pool.length,4+Math.floor(stage/2))));q=item[0];a=item[1];choices.push(...item[2]);ex=item[3];
-}
-if(!choices.length)choices.push(...decoySet(a,Math.max(3,mult*3)).filter(v=>String(v)!==String(a)).slice(0,3).map(fmt));
-let opts=[String(a),...choices.map(String)].slice(0,4);
-while(opts.length<4)opts.push(String(Number(a)+opts.length+1));
-opts=opts.sort(()=>Math.random()-.5);
-return {q,a:String(a),opts,ex,domain,points:[7,14,21,28][slot]};
+ const s=Math.max(1,stage),domain=domains[slot];let q="",a="",ex="",wrong=[];
+ const done=(answer,bad)=>{
+   a=String(answer);wrong=bad.map(String).filter(v=>v!==a);
+   while(wrong.length<3)wrong.push(String(Number(answer)+wrong.length+1));
+   const opts=[a,...wrong.slice(0,3)].sort(()=>Math.random()-.5);
+   return {q,a,opts,ex,domain,points:[7,14,21,28][slot]};
+ };
+ const f=n=>fmt(Number(n.toFixed(4)));
+ if(slot===0){
+   let x,y;
+   if(s<3){x=12+rnd(38);y=13+rnd(37);}
+   else if(s<6){x=105+rnd(395);y=21+rnd(79);}
+   else if(s<10){x=1005+rnd(8995);y=101+rnd(899);}
+   else{x=10005+rnd(89995);y=1001+rnd(8999);}
+   if(s>=2&&Math.random()<Math.min(.85,.25+s*.04)){
+     const p=s<5?1:s<10?2:3,k=10**p;
+     x=Number((Math.floor((12+rnd(800))*k/10)/k).toFixed(p));
+     y=Number((Math.floor((11+rnd(700))*k/10)/k).toFixed(p));
+   }
+   const v=Number((x*y).toFixed(4)),step=s<3?1:s<6?10:s<10?100:1000;
+   q=fmt(x)+" × "+fmt(y)+" = ؟";ex="احسب حاصل الضرب بدقة، وانتبه إلى المنازل العشرية.";
+   return done(f(v),[f(v+step),f(Math.max(0,v-step)),f(v+step*2)]);
+ }
+ if(slot===1){
+   const p=Math.min(5,1+Math.floor(s/2)),count=s>=5?4:3,vals=[];
+   while(vals.length<count){const v=Number((rnd(90000)/10**p).toFixed(p));if(!vals.includes(v))vals.push(v);}
+   if(s>=4&&Math.random()<.45){
+     q="رتّب تصاعدياً: "+vals.map(fmt).join(" ؛ ");
+     const sorted=vals.slice().sort((a,b)=>a-b),ans=sorted.map(fmt).join(" < ");
+     const rev=sorted.slice().reverse().map(fmt).join(" < ");
+     const wrongOrder=[rev,vals.map(fmt).join(" < "),vals.slice().reverse().map(fmt).join(" < ")];
+     ex="قارن كل منزلة عشرية من اليسار إلى اليمين، ثم اكتب الأعداد من الأصغر إلى الأكبر.";
+     return done(ans,wrongOrder);
+   }
+   const max=Math.random()<.5,v=max?Math.max(...vals):Math.min(...vals);
+   q=(max?"ما أكبر عدد؟ ":"ما أصغر عدد؟ ")+vals.map(fmt).join(" ؛ ");
+   ex="قارن الجزء الصحيح، ثم الأعشار، فالأجزاء من مئة وألف.";
+   return done(fmt(v),vals.filter(n=>n!==v).map(fmt));
+ }
+ if(slot===2){
+   const kind=rnd(s<3?4:8);
+   if(kind===0){const n=5+rnd(8+s);q="مربع طول ضلعه "+n+" سم. احسب محيطه.";ex="محيط المربع يساوي أربعة أضعاف طول الضلع.";return done(4*n,[2*n,n*n,4*n+n].map(v=>v+" سم"));}
+   if(kind===1){const w=4+rnd(9+s),l=w+3+rnd(8+s);q="مستطيل طوله "+l+" سم وعرضه "+w+" سم. ما مساحته؟";ex="مساحة المستطيل = الطول × العرض.";return done(w*l,[2*(w+l),w+l,w*l+w].map(v=>v+" سم²"));}
+   if(kind===2){const a1=25+rnd(55),a2=25+rnd(55),v=180-a1-a2;if(v>0){q="في مثلث زاويتان قياسهما "+a1+"° و"+a2+"°. احسب الزاوية الثالثة.";ex="مجموع زوايا المثلث 180°.";return done(v,[180-a1,180-a2,a1+a2].map(n=>n+"°"));}}
+   if(kind===3){const n=3+rnd(14);q="M منتصف [AB] و AM = "+n+" سم. احسب AB.";ex="المنتصف يقسم القطعة إلى جزأين متساويين.";return done(2*n,[n,3*n,2*n+2].map(v=>v+" سم"));}
+   if(kind===4){const n=20+rnd(60);q="زاويتان متكاملتان. قياس الأولى "+n+"°. ما قياس الثانية؟";ex="مجموع الزاويتين المتكاملتين 180°.";return done(180-n,[90-n,180+n,n].map(v=>v+"°"));}
+   if(kind===5){const w=3+rnd(12),l=w+2+rnd(12),p=2*(w+l);q="مستطيل محيطه "+p+" سم وعرضه "+w+" سم. ما طوله؟";ex="الطول = نصف المحيط − العرض.";return done(l,[l+2,l-2,p-w].map(v=>v+" سم"));}
+   if(kind===6){q="أي خاصية تميّز المنصف العمودي لقطعة مستقيمة؟";ex="كل نقطة عليه متساوية البعد عن طرفي القطعة.";return done("نقاطه متساوية البعد عن طرفي القطعة",["يمر دائماً بأحد طرفي القطعة","يوازي القطعة الأصلية دائماً","يقسم كل زاوية إلى زاويتين قائمتين"]);}
+   q="ما قياس الزاوية القائمة؟";ex="الزاوية القائمة قياسها 90°.";return done("90°",["45°","180°","60°"]);
+ }
+ const kind=rnd(s<3?3:6);
+ if(kind===0){const x=8+rnd(18+s*2),k=2+rnd(5),b=4+rnd(20);q="حل المعادلة: "+k+"س + "+b+" = "+(k*x+b)+".";ex="اطرح الحد الثابت من الطرفين، ثم اقسم على معامل س.";return done(x,[x+1,x-1,k*x]);}
+ if(kind===1){const first=3+rnd(12),step=3+rnd(8+s),n=5+rnd(4),v=first+step*n;q="أكمل المتتالية: "+Array.from({length:4},(_,i)=>first+i*step).join("، ")+"، ؟";ex="استخرج الفرق الثابت بين حدين متتاليين.";return done(v,[v+step,v-step,v+2]);}
+ if(kind===2){const x=4+rnd(15+s),y=2+rnd(10),total=3*x+2*y;q="ثمن 3 دفاتر وقلمين هو "+total+" دج. ثمن القلم "+y+" دج. ما ثمن الدفتر؟";ex="اطرح ثمن القلمين من المجموع ثم اقسم على 3.";return done(x,[x+1,x-1,3*x]);}
+ if(kind===3){const x=5+rnd(20),y=x+3+rnd(12);q="مجموع عددين "+(x+y)+" والفرق بينهما "+(y-x)+". ما العدد الأكبر؟";ex="العدد الأكبر = (المجموع + الفرق) ÷ 2.";return done(y,[x,x+y,y+2]);}
+ if(kind===4){const n=5+rnd(12),v=n*(n+1)/2;q="احسب مجموع الأعداد من 1 إلى "+n+".";ex="يمكن استعمال العلاقة n(n+1) ÷ 2.";return done(v,[n*n,v+n,n*(n-1)/2]);}
+ const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=(x+y)*z-2*z;q="احسب: ("+x+" + "+y+") × "+z+" − "+(2*z)+".";ex="احسب ما داخل القوسين أولاً، ثم الضرب، ثم الطرح.";return done(v,[v+z,v-z,x+y*z-2*z]);
 }
 function normAnswer(value){return String(value).replace(/٫/g,".").replace(/,/g,".").trim();}
 function render(){
