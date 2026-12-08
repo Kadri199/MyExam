@@ -26,7 +26,7 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <section class="card">
 <div style="text-align:center;font-size:2.5rem">🧠 ➕ 📐 🏆</div>
 <h1>تحدّي الرياضيات الكبير</h1>
-<p class="sub">أربع فئات في كل مرحلة: الضرب، الكسور العشرية، الهندسة، والألغاز الرياضية. المراحل لا تنتهي والأسئلة تزداد صعوبة!</p>
+<p class="sub">أربع فئات في كل مرحلة: الضرب، الكسور العشرية، الهندسة، ثم ضرب الأعداد العشرية كسؤال أخير قبل الانتقال إلى المرحلة التالية. المراحل لا تنتهي والأسئلة تزداد صعوبة!</p>
 <div class="stats">
 <div class="stat"><span>المرحلة</span><strong id="stage">1</strong></div>
 <div class="stat"><span>النقاط المتراكمة</span><strong id="score">0</strong></div>
@@ -82,7 +82,7 @@ const app=initializeApp(firebaseConfig), db=getFirestore(app), auth=getAuth(app)
 const $=id=>document.getElementById(id);
 const STORE="kadri_unified_math_game_v1", REGEN=180000;
 const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
-const domains=["الضرب","الكسور العشرية","الهندسة","الألغاز الرياضية"];
+const domains=["الضرب","الكسور العشرية","الهندسة","ضرب الأعداد العشرية"];
 let state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
 let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
 function readState(){if(FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(3,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
@@ -235,6 +235,17 @@ function makeQuestion(stage,slot){
    ex="نضرب ثمن الوحدة في العدد، ثم نجمع أثمان المشتريات ونطرحها من المبلغ.";
    return done(rest+" دج",[(qty1*p1+qty2*p2+p3)+" دج",(paid+rest)+" دج",Math.max(0,rest-p1)+" دج"]);
  }
+ if(slot===3){
+   const digits=Math.min(4,1+Math.floor((s-1)/2));
+   const scale=10**digits;
+   const x=Number((1+rnd(90)/scale).toFixed(digits));
+   const y=Number((1+rnd(90)/scale).toFixed(digits));
+   const product=Number((x*y).toFixed(4));
+   const near=digits===1?0.1:digits===2?0.01:0.001;
+   q="السؤال الأخير — احسب حاصل ضرب العددين العشريين: "+fmt(x)+" × "+fmt(y)+" = ؟";
+   ex="نضرب العددين كأنهما عددان صحيحان، ثم نضع الفاصلة في الناتج حسب مجموع المنازل العشرية في العاملين.";
+   return done(f(product),[f(product+near),f(Math.max(0,product-near)),f(product+near*10)]);
+  }
  const x=4+rnd(12),y=2+rnd(10),total=3*x+2*y;q="ثمن 3 دفاتر وقلمين هو "+total+" دج. ثمن القلم "+y+" دج. ما ثمن الدفتر؟";ex="نطرح ثمن القلمين من المجموع ثم نقسم على 3.";return done(x,[x+1,x-1,3*x]);
 
 }
