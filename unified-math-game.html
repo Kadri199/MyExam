@@ -69,11 +69,12 @@ import { firebaseConfig } from "./firebase-config.js";
 const app=initializeApp(firebaseConfig), db=getFirestore(app), auth=getAuth(app);
 const $=id=>document.getElementById(id);
 const STORE="kadri_unified_math_game_v1", REGEN=180000;
+const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
 const domains=["الضرب","الكسور العشرية","الهندسة","الألغاز الرياضية"];
 let state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};
 let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
-function readState(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(5,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
-function saveState(){localStorage.setItem(STORE,JSON.stringify(state));}
+function readState(){if(FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(5,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
+function saveState(){if(FORCE_GUEST)return;localStorage.setItem(STORE,JSON.stringify(state));}
 function rnd(n){return Math.floor(Math.random()*n);}
 function pick(arr){return arr[rnd(arr.length)];}
 function fmt(n){return String(Number(Number(n).toFixed(4))).replace(".", "٫");}
@@ -189,7 +190,7 @@ $("quit").addEventListener("click",finishRound);$("continue").addEventListener("
 $("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
 readState();applyRegen();saveState();showQuestion();regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
 onAuthStateChanged(auth,async user=>{
-authUid=user&&user.email!=="afterdark706@gmail.com"?user.uid:null;profile=null;
+authUid=!FORCE_GUEST&&user&&user.email!=="afterdark706@gmail.com"?user.uid:null;profile=null;
 if(rankStop){rankStop();rankStop=null;}
 if(authUid){
 try{const snap=await getDoc(doc(db,"studentProfiles",authUid));if(snap.exists()){profile=snap.data();$("player").textContent=profile.name||"تلميذ";await syncScore();}}
@@ -199,7 +200,7 @@ if(authUid&&profile){rankStop=onSnapshot(query(collection(db,"unifiedGameScores"
 $("rankStatus").textContent="الترتيب المباشر للتلاميذ المسجّلين";
 $("rankRows").innerHTML="";snap.docs.forEach((d,i)=>{const data=d.data(),row=document.createElement("div");row.className="rankRow";const place=document.createElement("span");place.className="place";place.textContent=["🥇","🥈","🥉"][i]||String(i+1);const name=document.createElement("strong");name.textContent=(data.name||"تلميذ")+" ("+String(data.studentClass||"").replace("Class ","1م")+")";const score=document.createElement("span");score.className="score";score.textContent=(data.score||0)+" نقطة";row.append(place,name,score);$("rankRows").appendChild(row);});
 },e=>{$("rankStatus").textContent="تعذّر تحميل الترتيب: "+e.message;});}
-else{$("rankStatus").textContent="سجّل الدخول من الرئيسية لتظهر في الترتيب المباشر. الضيوف يلعبون دون ترتيب."; $("rankRows").innerHTML="";}
+else{$("rankStatus").textContent=FORCE_GUEST?"أنت تلعب كضيف. لن تُحفظ نتائجك ولن تظهر في الترتيب.":"سجّل الدخول من الرئيسية لتظهر في الترتيب المباشر. الضيوف يلعبون دون ترتيب."; $("rankRows").innerHTML="";}
 });
 </script>
 </body>
