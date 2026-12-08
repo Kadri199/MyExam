@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#2563eb">
+<title>تحدّي الرياضيات الكبير | Kadri_Class</title>
+<style>
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(145deg,#eff6ff,#f0fdf4);font-family:Tahoma,Arial,sans-serif;color:#172554}
+header{padding:16px max(16px,calc((100% - 940px)/2));display:flex;justify-content:space-between;align-items:center;background:#fff;gap:12px}header a{color:#2563eb;text-decoration:none;font-weight:bold}
+main{max-width:900px;margin:22px auto;padding:0 14px}.card{background:#fff;border-radius:22px;padding:22px;box-shadow:0 12px 35px #1e3a8a12;margin-bottom:18px}
+h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:center}.sub{color:#64748b;line-height:1.8;text-align:center}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}.stat{background:#eff6ff;border-radius:13px;padding:10px;text-align:center}.stat span{display:block;color:#64748b;font-size:.86rem}.stat strong{display:block;font-size:1.2rem;color:#1d4ed8;margin-top:4px}
+.hearts{font-size:1.65rem;letter-spacing:3px;text-align:center;margin:10px}.progress{height:9px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:16px 0}.progress div{height:100%;width:0;background:#22c55e;transition:width .2s}
+.domain{display:inline-block;background:#dbeafe;color:#1d4ed8;border-radius:20px;padding:7px 13px;font-weight:800}.question{font-size:clamp(1.35rem,5vw,2.2rem);font-weight:900;text-align:center;line-height:1.8;margin:18px 0;color:#0f172a}
+.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.option{border:2px solid #dbeafe;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px;font-size:1.05rem;font-weight:800;cursor:pointer;min-height:58px}.option:hover{border-color:#2563eb}.option:disabled{opacity:.7;cursor:default}.option.correct{background:#dcfce7;border-color:#16a34a}.option.wrong{background:#fee2e2;border-color:#dc2626}
+#feedback{min-height:38px;text-align:center;font-weight:800;margin:12px 0;line-height:1.7}.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:13px;padding:12px 18px;font-size:1rem;font-weight:bold;cursor:pointer}.primary{background:#2563eb;color:#fff}.secondary{background:#e2e8f0;color:#1e293b}.danger{background:#fee2e2;color:#991b1b}button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
+#heartGate{text-align:center;border:2px solid #fca5a5;background:#fff7f7}.gateTime{font-size:2rem;font-weight:900;color:#b91c1c}.small{font-size:.9rem}.rankRow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f8fafc;padding:10px 12px;border-radius:12px;margin:7px 0}.rankRow .place{font-size:1.2rem;font-weight:900;color:#1d4ed8;min-width:34px}.rankRow .score{font-weight:900;color:#047857}.note{background:#fffbeb;color:#92400e;border-radius:12px;padding:12px;line-height:1.8}
+@media(max-width:520px){.card{padding:17px 13px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.options{grid-template-columns:1fr}.option{min-height:50px}}
+</style>
+</head>
+<body>
+<header><strong>Kadri_Class 🎓</strong><a href="./index.html">العودة إلى الرئيسية ←</a></header>
+<main>
+<section class="card">
+<div style="text-align:center;font-size:2.5rem">🧠 ➕ 📐 🏆</div>
+<h1>تحدّي الرياضيات الكبير</h1>
+<p class="sub">أربع فئات في كل مرحلة: الضرب، الكسور العشرية، الهندسة، والألغاز الرياضية. المراحل لا تنتهي والأسئلة تزداد صعوبة!</p>
+<div class="stats">
+<div class="stat"><span>المرحلة</span><strong id="stage">1</strong></div>
+<div class="stat"><span>النقاط المتراكمة</span><strong id="score">0</strong></div>
+<div class="stat"><span>سؤال المرحلة</span><strong id="questionNo">1 / 4</strong></div>
+<div class="stat"><span>الحساب</span><strong id="player">ضيف</strong></div>
+</div>
+<div class="hearts" id="hearts" aria-label="القلوب">❤️❤️❤️❤️❤️</div>
+<div class="progress"><div id="bar"></div></div>
+<div id="playArea">
+<div style="text-align:center"><span class="domain" id="domain">الفئة 1: الضرب</span></div>
+<div class="question" id="question">استعد!</div>
+<div class="options" id="options"></div>
+<div id="feedback" aria-live="polite"></div>
+<div class="actions"><button class="secondary" id="quit">إنهاء الجولة</button></div>
+</div>
+<div id="heartGate" class="card hidden">
+<div style="font-size:3rem">💔⏳</div><h2>نفدت القلوب!</h2>
+<p class="sub">انتظر حتى تستعيد قلباً واحداً للعودة إلى التحدي. هذا النظام نفسه للضيف وللتلميذ المسجّل.</p>
+<div class="gateTime" id="gateTime">03:00</div>
+<p class="sub">قلب جديد كل 3 دقائق، حتى استعادة القلوب الخمسة (15 دقيقة).</p>
+<button id="resume" class="primary" disabled>العودة إلى اللعب</button>
+<div class="note small" style="margin-top:12px">🚧 خيار مشاهدة إعلان مدته 29 ثانية مقابل قلب واحد سيضاف لاحقاً. لا توجد إعلانات في هذه النسخة.</div>
+</div>
+<div id="finish" class="hidden" style="text-align:center">
+<div style="font-size:3rem">🏁</div><h2>تم إيقاف الجولة</h2><p class="sub" id="finishText"></p>
+<div class="actions"><button class="primary" id="continue">متابعة اللعب</button><button class="secondary" id="reset">إعادة ضبط الجولة</button></div>
+</div>
+</section>
+<section class="card" id="leaderboard">
+<h2 style="text-align:center;color:#1d4ed8">🏆 ترتيب التحدّي المباشر</h2>
+<p class="sub small">الترتيب يظهر للتلاميذ المسجّلين فقط. الضيوف يستطيعون اللعب لكن لا تظهر نتائجهم في اللوحة.</p>
+<div id="rankStatus" class="sub small">جارٍ تحميل الترتيب...</div><div id="rankRows"></div>
+</section>
+<section class="card"><div class="note">قواعد القلوب: خسارة أي من القلوب الثلاثة الأولى تخصم 8 نقاط وتعيدك إلى بداية المرحلة الحالية. خسارة القلبين الأخيرين تخصم 16 نقطة وتعيدك مرحلتين إلى الوراء. عند نفاد القلوب يتوقف اللعب حتى استعادة قلب.</div></section>
+</main>
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, orderBy, limit, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
+const app=initializeApp(firebaseConfig), db=getFirestore(app), auth=getAuth(app);
+const $=id=>document.getElementById(id);
+const STORE="kadri_unified_math_game_v1", REGEN=180000;
+const domains=["الضرب","الكسور العشرية","الهندسة","الألغاز الرياضية"];
+let state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};
+let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
+function readState(){try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(5,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
+function saveState(){localStorage.setItem(STORE,JSON.stringify(state));}
+function rnd(n){return Math.floor(Math.random()*n);}
+function pick(arr){return arr[rnd(arr.length)];}
+function fmt(n){return String(Number(Number(n).toFixed(4))).replace(".", "٫");}
+function decoySet(answer,spread){let set=new Set([Number(answer)]);let tries=0;while(set.size<4&&tries++<100){let d=(rnd(2)?1:-1)*(rnd(Math.max(2,spread))+1);let v=Number((Number(answer)+d).toFixed(4));if(v>=0)set.add(v);}while(set.size<4)set.add(Number(answer)+set.size+1);return Array.from(set).sort(()=>Math.random()-.5);}
+function makeQuestion(stage,slot){
+const d=Math.min(stage,20), mult=1+Math.floor((d-1)/3), choices=[], domain=domains[slot];let q="",a=0,ex="";
+if(slot===0){
+ let x,y,decimal=stage>=3&&Math.random()<Math.min(.6,.15+stage*.025);
+ if(decimal){x=Number((rnd(90+stage*10)/10+0.1).toFixed(1));y=Number((rnd(9+stage)/10+0.1).toFixed(1));}
+ else{x=1+rnd(9*mult);y=1+rnd(9*mult);}
+ a=Number((x*y).toFixed(4));q=fmt(x)+" × "+fmt(y)+" = ؟";ex="نضرب العددين، ونراعي المنازل العشرية عند الحاجة.";
+}else if(slot===1){
+ let vals;
+ if(stage<3){vals=[Number((rnd(90)/10).toFixed(1)),Number((rnd(900)/100).toFixed(2)),Number((rnd(90)/10).toFixed(1))];}
+ else{vals=[Number((rnd(9000)/100).toFixed(2)),Number((rnd(9000)/1000).toFixed(3)),Number((rnd(9000)/100).toFixed(2))];}
+ const target=pick(vals);const bigger=vals.filter(v=>v>target);const smaller=vals.filter(v=>v<target);
+ if(Math.random()<.5){a=target;q="ما العدد الأكبر؟ "+vals.map(fmt).join(" ؛ ");a=Math.max(...vals);ex="نقارن الأجزاء الصحيحة ثم الأجزاء العشرية من اليسار إلى اليمين.";}
+ else{a=Math.min(...vals);q="ما العدد الأصغر؟ "+vals.map(fmt).join(" ؛ ");ex="نقارن الأجزاء الصحيحة ثم الأجزاء العشرية من اليسار إلى اليمين.";}
+}else if(slot===2){
+ const pool=[
+ ["ما الذي له طرفان محددان؟","القطعة المستقيمة","المستقيم","نصف المستقيم","المدوّر","القطعة المستقيمة محصورة بين طرفين."],
+ ["ما الذي يمتد في الاتجاهين دون نهاية؟","المستقيم","القطعة المستقيمة","نصف المستقيم","النقطة","المستقيم لا نهائي من الجهتين."],
+ ["ما الأداة المناسبة لنقل طول قطعة؟","المدور","المسطرة المدرجة فقط","المنقلة","الممحاة","نستعمل المدور للحفاظ على طول القطعة."],
+ ["متى يكون مستقيمان متعامدين؟","عندما يصنعان زاوية قائمة","عندما لا يلتقيان","عندما يكونان متوازيين","عندما يصنعان زاوية حادة","التعامد هو تقاطع بزاوية قائمة."],
+ ["متى تكون نقطتان وثالثة مستقيمية؟","عندما تقع على مستقيم واحد","عندما تشكل مثلثاً","عندما تقع على دائرة","عندما تكون متباعدة","النقاط المستقيمية تقع على نفس المستقيم."],
+ ["إذا كانت M منتصف [AB] فما العلاقة؟","AM = MB","AM > MB","AB = AM","M خارج [AB]","المنتصف يقسم القطعة إلى جزأين متقايسين."],
+ ["محيط مربع طول ضلعه "+(2+d)+" سم يساوي؟",String(4*(2+d))+" سم",String(2*(2+d))+" سم",String((2+d)*(2+d))+" سم",String(4+(2+d))+" سم","محيط المربع يساوي أربعة أضعاف طول ضلعه."],
+ ["مجموع زوايا المثلث يساوي؟","180°","90°","360°","270°","مجموع الزوايا الداخلية لأي مثلث يساوي 180 درجة."]
+ ];
+ const item=pick(pool.slice(0,Math.min(pool.length,4+Math.floor(stage/2))));q=item[0];a=item[1];choices.push(item[2],item[3],item[4]);ex=item[5];
+}else{
+ const pool=[
+ ["أكمل النمط: 2، 4، 6، 8، ؟","10",["9","12","14"],"نضيف 2 في كل مرة."],
+ ["ما العدد المختلف: 3، 6، 9، 11، 12؟","11",["6","9","12"],"11 ليس من مضاعفات 3."],
+ ["أكمل: 5، 10، 20، 40، ؟","80",["45","60","100"],"نضاعف العدد السابق."],
+ ["إذا كان □ + 7 = 15، فما □؟","8",["7","9","22"],"نطرح 7 من 15."],
+ ["إذا كان 3 × □ = "+(12+d*3)+"، فما □؟",String(4+d),[String(3+d),String(5+d),String(12+d*3)],"نقسم الناتج على 3."],
+ ["أكمل: 1، 4، 9، 16، ؟","25",["20","24","36"],"هذه مربعات الأعداد الطبيعية: 1²، 2²، 3²، 4²، 5²."],
+ ["ما العدد الذي إذا ضُرب في 4 ثم أضيف 3 أصبح "+(4*(d+3)+3)+"؟",String(d+3),[String(d+2),String(d+4),String(4*(d+3))],"نطرح 3 ثم نقسم على 4."],
+ ["أكمل النمط: 100، 90، 80، 70، ؟","60",["65","50","75"],"نطرح 10 في كل خطوة."]
+ ];
+ const item=pick(pool.slice(0,Math.min(pool.length,4+Math.floor(stage/2))));q=item[0];a=item[1];choices.push(...item[2]);ex=item[3];
+}
+if(!choices.length)choices.push(...decoySet(a,Math.max(3,mult*3)).filter(v=>String(v)!==String(a)).slice(0,3).map(fmt));
+let opts=[String(a),...choices.map(String)].slice(0,4);
+while(opts.length<4)opts.push(String(Number(a)+opts.length+1));
+opts=opts.sort(()=>Math.random()-.5);
+return {q,a:String(a),opts,ex,domain,points:[7,14,21,28][slot]};
+}
+function render(){
+$("stage").textContent=state.stage;$("score").textContent=state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
+$("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(5-state.hearts);
+$("bar").style.width=(state.slot/4*100)+"%";
+}
+function showQuestion(){
+if(state.hearts<=0){showGate();return;}
+answerLocked=false;current=makeQuestion(state.stage,state.slot);
+$("domain").textContent="الفئة "+(state.slot+1)+": "+current.domain;
+$("question").textContent=current.q;$("feedback").textContent="";
+$("options").innerHTML="";
+current.opts.forEach(opt=>{const b=document.createElement("button");b.className="option";b.type="button";b.textContent=opt;b.addEventListener("click",()=>answer(opt,b));$("options").appendChild(b);});
+$("playArea").classList.remove("hidden");$("finish").classList.add("hidden");$("heartGate").classList.add("hidden");render();
+}
+async function syncScore(){
+if(!authUid||!profile)return;
+try{
+const ref=doc(db,"unifiedGameScores",authUid);
+await runTransaction(db,async tx=>{
+const snap=await tx.get(ref);
+const previous=snap.exists()?Number(snap.data().score)||0:0;
+const best=Math.max(previous,state.score);
+tx.set(ref,{uid:authUid,name:profile.name,studentClass:profile.studentClass,score:best,updatedAt:serverTimestamp()});
+});
+}catch(e){console.warn("Could not sync leaderboard score",e);$("rankStatus").textContent="تعذّر حفظ الترتيب حالياً. تحقق من قواعد Firestore.";}}
+function answer(opt,button){
+if(answerLocked)return;answerLocked=true;
+const buttons=Array.from($("options").querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
+const good=String(opt)===String(current.a);
+if(good){
+button.classList.add("correct");$("feedback").textContent="إجابة صحيحة! +"+current.points+" نقطة. "+current.ex;
+state.score=Math.max(0,state.score+current.points);state.slot++;
+if(state.slot>=4){state.slot=0;state.stage++;$("feedback").textContent+=" 🎉 اجتزت المرحلة!";}
+saveState();render();syncScore();
+setTimeout(()=>showQuestion(),1000);
+}else{
+button.classList.add("wrong");buttons.forEach(b=>{if(String(b.textContent)===String(current.a))b.classList.add("correct");});
+const lossOrdinal=5-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
+if(lossOrdinal<=3){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة خاطئة! −8 نقاط، وتعود إلى بداية المرحلة. "+current.ex;}
+else{state.score=Math.max(0,state.score-16);state.stage=Math.max(1,state.stage-2);state.slot=0;$("feedback").textContent="إجابة خاطئة! −16 نقطة، والعودة مرحلتين إلى الوراء. "+current.ex;}
+if(state.hearts<5&&!state.heartAt)state.heartAt=Date.now()+REGEN;
+saveState();render();syncScore();
+setTimeout(()=>{if(state.hearts<=0)showGate();else showQuestion();},1500);
+}}
+function showGate(){
+$("playArea").classList.add("hidden");$("finish").classList.add("hidden");$("heartGate").classList.remove("hidden");$("resume").disabled=state.hearts<=0;updateGate();render();}
+function updateGate(){
+if(state.hearts>=5){state.heartAt=0;saveState();$("gateTime").textContent="00:00";$("resume").disabled=false;return;}
+if(!state.heartAt)state.heartAt=Date.now()+REGEN;
+const ms=Math.max(0,state.heartAt-Date.now());const s=Math.ceil(ms/1000);
+$("gateTime").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
+$("resume").disabled=state.hearts<=0;
+if(ms<=0){state.hearts=Math.min(5,state.hearts+1);state.heartAt=state.hearts<5?Date.now()+REGEN:0;saveState();render();if(state.hearts>0){$("resume").disabled=false;$("gateTime").textContent="قلب جاهز!";}}
+}
+function applyRegen(){
+if(state.hearts>=5){state.heartAt=0;return;}
+if(!state.heartAt)state.heartAt=Date.now()+REGEN;
+let now=Date.now();while(state.hearts<5&&state.heartAt<=now){state.hearts++;state.heartAt=state.hearts<5?state.heartAt+REGEN:0;}
+saveState();}
+function finishRound(){
+$("playArea").classList.add("hidden");$("heartGate").classList.add("hidden");$("finish").classList.remove("hidden");
+$("finishText").textContent="رصيدك الحالي: "+state.score+" نقطة. تقدم المرحلة "+state.stage+" محفوظ على هذا الجهاز.";render();}
+function resetGame(){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};saveState();showQuestion();}
+$("quit").addEventListener("click",finishRound);$("continue").addEventListener("click",showQuestion);$("reset").addEventListener("click",resetGame);
+$("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
+readState();applyRegen();saveState();showQuestion();regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
+onAuthStateChanged(auth,async user=>{
+authUid=user&&user.email!=="afterdark706@gmail.com"?user.uid:null;profile=null;
+if(rankStop){rankStop();rankStop=null;}
+if(authUid){
+try{const snap=await getDoc(doc(db,"studentProfiles",authUid));if(snap.exists()){profile=snap.data();$("player").textContent=profile.name||"تلميذ";await syncScore();}}
+catch(e){console.warn("Student profile unavailable",e);authUid=null;profile=null;}
+}
+if(authUid&&profile){rankStop=onSnapshot(query(collection(db,"unifiedGameScores"),orderBy("score","desc"),limit(10)),snap=>{
+$("rankStatus").textContent="الترتيب المباشر للتلاميذ المسجّلين";
+$("rankRows").innerHTML="";snap.docs.forEach((d,i)=>{const data=d.data(),row=document.createElement("div");row.className="rankRow";const place=document.createElement("span");place.className="place";place.textContent=["🥇","🥈","🥉"][i]||String(i+1);const name=document.createElement("strong");name.textContent=(data.name||"تلميذ")+" ("+String(data.studentClass||"").replace("Class ","1م")+")";const score=document.createElement("span");score.className="score";score.textContent=(data.score||0)+" نقطة";row.append(place,name,score);$("rankRows").appendChild(row);});
+},e=>{$("rankStatus").textContent="تعذّر تحميل الترتيب: "+e.message;});}
+else{$("rankStatus").textContent="سجّل الدخول من الرئيسية لتظهر في الترتيب المباشر. الضيوف يلعبون دون ترتيب."; $("rankRows").innerHTML="";}
+});
+</script>
+</body>
+</html>
