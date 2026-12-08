@@ -123,6 +123,7 @@ while(opts.length<4)opts.push(String(Number(a)+opts.length+1));
 opts=opts.sort(()=>Math.random()-.5);
 return {q,a:String(a),opts,ex,domain,points:[7,14,21,28][slot]};
 }
+function normAnswer(value){return String(value).replace(/٫/g,".").replace(/,/g,".").trim();}
 function render(){
 $("stage").textContent=state.stage;$("score").textContent=state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
 $("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(5-state.hearts);
@@ -151,7 +152,7 @@ tx.set(ref,{uid:authUid,name:profile.name,studentClass:profile.studentClass,scor
 function answer(opt,button){
 if(answerLocked)return;answerLocked=true;
 const buttons=Array.from($("options").querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
-const good=String(opt)===String(current.a);
+const good=normAnswer(opt)===normAnswer(current.a);
 if(good){
 button.classList.add("correct");$("feedback").textContent="إجابة صحيحة! +"+current.points+" نقطة. "+current.ex;
 state.score=Math.max(0,state.score+current.points);state.slot++;
@@ -159,7 +160,7 @@ if(state.slot>=4){state.slot=0;state.stage++;$("feedback").textContent+=" 🎉 �
 saveState();render();syncScore();
 setTimeout(()=>showQuestion(),1000);
 }else{
-button.classList.add("wrong");buttons.forEach(b=>{if(String(b.textContent)===String(current.a))b.classList.add("correct");});
+button.classList.add("wrong");buttons.forEach(b=>{if(normAnswer(b.textContent)===normAnswer(current.a))b.classList.add("correct");});
 const lossOrdinal=5-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
 if(lossOrdinal<=3){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة خاطئة! −8 نقاط، وتعود إلى بداية المرحلة. "+current.ex;}
 else{state.score=Math.max(0,state.score-16);state.stage=Math.max(1,state.stage-2);state.slot=0;$("feedback").textContent="إجابة خاطئة! −16 نقطة، والعودة مرحلتين إلى الوراء. "+current.ex;}
