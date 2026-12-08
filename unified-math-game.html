@@ -75,11 +75,20 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 
 </main>
 <script type="module">
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, query, orderBy, limit, serverTimestamp, runTransaction } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
-import { firebaseConfig } from "./firebase-config.js";
-const app=initializeApp(firebaseConfig), db=getFirestore(app), auth=getAuth(app);
+let db=null,auth=null,onAuthStateChanged=null;
+let doc,getDoc,setDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction;
+try{
+ const [appMod,firestoreMod,authMod,configMod]=await Promise.all([
+  import("https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js"),
+  import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js"),
+  import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
+  import("./firebase-config.js")
+ ]);
+ const app=appMod.initializeApp(configMod.firebaseConfig);
+ db=firestoreMod.getFirestore(app);auth=authMod.getAuth(app);
+ ({doc,getDoc,setDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction}=firestoreMod);
+ onAuthStateChanged=authMod.onAuthStateChanged;
+}catch(e){console.warn("Firebase unavailable; starting local guest game",e);}
 const $=id=>document.getElementById(id);
 const STORE="kadri_unified_math_game_v1", REGEN=180000;
 const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
@@ -324,7 +333,7 @@ current.opts.forEach(opt=>{const b=document.createElement("button");b.className=
 $("playArea").classList.remove("hidden");$("finish").classList.add("hidden");$("heartGate").classList.add("hidden");render();
 }
 async function syncScore(){
-if(!authUid||!profile)return;
+if(!authUid||!profile||!db)return;
 try{
 const ref=doc(db,"unifiedGameScores",authUid);
 await runTransaction(db,async tx=>{
@@ -384,7 +393,7 @@ $("goNextStage").addEventListener("click",showQuestion);
 $("quit").addEventListener("click",finishRound);$("continue").addEventListener("click",showQuestion);$("reset").addEventListener("click",resetGame);
 $("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
 readState();applyRegen();saveState();showQuestion();regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
-onAuthStateChanged(auth,async user=>{
+if(auth&&onAuthStateChanged) onAuthStateChanged(auth,async user=>{
 authUid=!FORCE_GUEST&&user&&user.email!=="afterdark706@gmail.com"?user.uid:null;profile=null;
 if(rankStop){rankStop();rankStop=null;}
 if(authUid){
@@ -415,6 +424,7 @@ $("rankRows").innerHTML="";snap.docs.forEach((d,i)=>{const data=d.data(),row=doc
 },e=>{$("rankStatus").textContent="تعذّر تحميل الترتيب: "+e.message;});}
 else{$("rankStatus").textContent=FORCE_GUEST?"أنت تلعب كضيف. لن تُحفظ نتائجك ولن تظهر في الترتيب.":"سجّل الدخول من الرئيسية لتظهر في الترتيب المباشر. الضيوف يلعبون دون ترتيب."; $("rankRows").innerHTML="";}
 });
+else{$("rankStatus").textContent="تلعب الآن محلياً كضيف. الترتيب المباشر غير متاح مؤقتاً."; $("rankRows").innerHTML="";}
 </script>
 </body>
 </html>
