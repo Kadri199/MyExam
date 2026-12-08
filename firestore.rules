@@ -112,7 +112,7 @@ service cloud.firestore {
     match /onlinePresence/{presenceId} {
       allow read: if true;
       allow create, update: if request.auth != null
-        && request.resource.data.keys().hasOnly(['uid', 'role', 'name', 'studentClass', 'activity', 'lastSeen'])
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'name', 'studentClass', 'activity', 'busy', 'lastSeen'])
         && request.resource.data.uid == request.auth.uid
         && presenceId.matches('^' + request.auth.uid + '__.*$')
         && request.resource.data.name is string
@@ -120,6 +120,7 @@ service cloud.firestore {
         && request.resource.data.name.size() <= 100
         && request.resource.data.studentClass is string
         && request.resource.data.activity in ['home', 'game']
+        && request.resource.data.busy is bool
         && request.resource.data.lastSeen == request.time
         && (
           (isTeacher()
