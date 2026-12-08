@@ -102,7 +102,7 @@ try{
   import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js"),
   import("./firebase-config.js")
  ]);
- const app=appMod.initializeApp(configMod.firebaseConfig);
+ const app=appMod.getApps().length ? appMod.getApp() : appMod.initializeApp(configMod.firebaseConfig);
  db=firestoreMod.getFirestore(app);auth=authMod.getAuth(app);
  ({doc,getDoc,setDoc,deleteDoc,onSnapshot,collection,query,orderBy,limit,serverTimestamp,runTransaction}=firestoreMod);
  onAuthStateChanged=authMod.onAuthStateChanged;
@@ -644,5 +644,6 @@ else{$("rankStatus").textContent=FORCE_GUEST?"أنت تلعب كضيف. لن ت�
 });
 else{if(duelMode)showDuelUnavailable("تعذر الاتصال بخدمة تسجيل الدخول. ارجع إلى الرئيسية وسجّل الدخول أولاً.");$("rankStatus").textContent="تلعب الآن محلياً كضيف. الترتيب المباشر غير متاح مؤقتاً."; $("rankRows").innerHTML="";}
 </script>
+<script type="module" src="./online-presence.js"></script>
 </body>
 </html>
