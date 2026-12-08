@@ -36,7 +36,7 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <p class="sub">أربع فئات في كل مرحلة: الضرب، الكسور العشرية، الهندسة، ثم ضرب الأعداد العشرية كسؤال أخير قبل الانتقال إلى المرحلة التالية. المراحل لا تنتهي والأسئلة تزداد صعوبة!</p>
 <div class="stats">
 <div class="stat"><span>المرحلة</span><strong id="stage">1</strong></div>
-<div class="stat"><span>النقاط المتراكمة</span><strong id="score">0</strong></div>
+<div class="stat"><span id="scoreLabel">النقاط المتراكمة</span><strong id="score">0</strong></div>
 <div class="stat"><span>سؤال المرحلة</span><strong id="questionNo">1 / 4</strong></div>
 <div class="stat"><span>الحساب</span><strong id="player">ضيف</strong></div>
 </div>
@@ -459,6 +459,7 @@ async function startDuelMatch(){
   $("rankPanel").classList.add("hidden");
   $("leaderboard").classList.add("hidden");
   $("player").textContent=profile.name||"تلميذ";
+  $("scoreLabel").textContent="نقاط المواجهة";
   if(match.status==="completed"){
     showDuelResult(match);
     return;
