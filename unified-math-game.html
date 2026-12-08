@@ -249,7 +249,7 @@ setTimeout(()=>showQuestion(),1000);
 }else{
 button.classList.add("wrong");
 const lossOrdinal=3-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
-if(lossOrdinal<=3){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و8 نقاط؛ أعد المرحلة من البداية.";}
+if(lossOrdinal<=2){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و8 نقاط؛ أعد المرحلة من البداية.";}
 else{state.score=Math.max(0,state.score-16);state.stage=Math.max(1,state.stage-2);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و16 نقطة؛ تراجعت مرحلتين.";}
 speakHeartLoss();
 if(state.hearts<3&&!state.heartAt)state.heartAt=Date.now()+REGEN;
