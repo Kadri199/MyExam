@@ -370,6 +370,9 @@ async function saveDuelPoints(points){
     return next;
   });
   duelLastScoreWriteAt=Date.now();
+  duelMatchData[scoreField]=result;
+  duelMatchData[timeField]={toMillis:()=>duelLastScoreWriteAt};
+  renderDuelHud();
   return result;
 }
 async function applyDuelStats(matchId){
