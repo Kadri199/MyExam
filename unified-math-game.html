@@ -113,7 +113,7 @@ const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
 const DUEL_ID=new URLSearchParams(location.search).get("duel");
 const duelMode=!!DUEL_ID;
 let duelReady=false,duelMatchRef=null,duelMatchStop=null,duelMatchData=null;
-let duelEarnedScore=0,duelTimerTicker=null,duelFinalizePending=false,duelStatsDone=false;
+let duelEarnedScore=0,duelTimerTicker=null,duelFinalizePending=false,duelStatsDone=false,duelLastScoreWriteAt=0;
 const domains=["الضرب","الكسور العشرية","الهندسة","ضرب الأعداد العشرية"];
 let state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
 let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
@@ -355,8 +355,8 @@ async function saveDuelPoints(points){
   const first=duelMatchData.p1Uid===authUid;
   const scoreField=first?"p1Score":"p2Score";
   const timeField=first?"p1ScoreUpdatedAt":"p2ScoreUpdatedAt";
-  const last=timestampMillis(duelMatchData[timeField])||timestampMillis(duelMatchData.startedAt);
-  const wait=Math.max(0,last+1150-Date.now());
+  const last=duelLastScoreWriteAt||timestampMillis(duelMatchData[timeField])||timestampMillis(duelMatchData.startedAt);
+  const wait=Math.max(0,last+1200-Date.now());
   if(wait)await new Promise(resolve=>setTimeout(resolve,wait));
   const result=await runTransaction(db,async tx=>{
     const snap=await tx.get(duelMatchRef);
@@ -369,6 +369,7 @@ async function saveDuelPoints(points){
     tx.update(duelMatchRef,{[scoreField]:next,[timeField]:serverTimestamp()});
     return next;
   });
+  duelLastScoreWriteAt=Date.now();
   return result;
 }
 async function applyDuelStats(matchId){
@@ -418,7 +419,7 @@ function showDuelResult(match){
   const headline=draw?"🤝 تعادل!":winner?"🏆 فزت بالمواجهة!":"المواجهة انتهت — حظاً أوفر!";
   $("finishText").textContent=headline+" نتيجتك "+myScore+" مقابل "+opponentScore+" أمام "+opponent+".";
   $("duelResult").classList.remove("hidden");
-  $("duelResult").innerHTML="<strong>"+headline+"</strong><p style='margin:8px 0;color:#334155;font-weight:800'>"+myScore+" — "+opponentScore+"</p><p style='margin:0;color:#64748b'>"+opponent+"</p>";
+  $("duelResult").textContent=headline+" — "+myScore+" مقابل "+opponentScore+" أمام "+opponent;
   $("finish").querySelector(".actions")?.classList.add("hidden");
   $("duelHud").classList.remove("hidden");
   $("duelTimer").textContent="00:00";
@@ -465,6 +466,7 @@ async function startDuelMatch(){
   if(match.status!=="active")throw new Error("هذه المواجهة غير نشطة.");
   const first=match.p1Uid===authUid;
   duelEarnedScore=Number(first?match.p1Score:match.p2Score)||0;
+  duelLastScoreWriteAt=timestampMillis(first?match.p1ScoreUpdatedAt:match.p2ScoreUpdatedAt)||timestampMillis(match.startedAt);
   state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
   duelReady=true;
   render();
@@ -591,8 +593,8 @@ if(duelMode){
   $("reset").classList.add("hidden");
 }else{
   readState();applyRegen();saveState();showQuestion();
-  regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
 }
+if(!regenTicker)regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
 if(auth&&onAuthStateChanged) onAuthStateChanged(auth,async user=>{
 authUid=!FORCE_GUEST&&user&&user.email?.toLowerCase()!=="afterdark706@gmail.com"?user.uid:null;profile=null;
 if(duelMode){
@@ -640,7 +642,7 @@ $("rankRows").innerHTML="";snap.docs.forEach((d,i)=>{const data=d.data(),row=doc
 },e=>{$("rankStatus").textContent="تعذّر تحميل الترتيب: "+e.message;});}
 else{$("rankStatus").textContent=FORCE_GUEST?"أنت تلعب كضيف. لن تُحفظ نتائجك ولن تظهر في الترتيب.":"سجّل الدخول من الرئيسية لتظهر في الترتيب المباشر. الضيوف يلعبون دون ترتيب."; $("rankRows").innerHTML="";}
 });
-else{$("rankStatus").textContent="تلعب الآن محلياً كضيف. الترتيب المباشر غير متاح مؤقتاً."; $("rankRows").innerHTML="";}
+else{if(duelMode)showDuelUnavailable("تعذر الاتصال بخدمة تسجيل الدخول. ارجع إلى الرئيسية وسجّل الدخول أولاً.");$("rankStatus").textContent="تلعب الآن محلياً كضيف. الترتيب المباشر غير متاح مؤقتاً."; $("rankRows").innerHTML="";}
 </script>
 </body>
 </html>
