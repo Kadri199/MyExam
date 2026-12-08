@@ -437,7 +437,10 @@ async function startPresence(user) {
   const isTeacher = user.email?.toLowerCase() === TEACHER_EMAIL;
   let identity;
   if (isTeacher) {
-    identity = { uid: user.uid, role: "teacher", name: "الأستاذ", studentClass: "" };
+    identity = {
+      uid: user.uid, role: "teacher", name: "الأستاذ", studentClass: "",
+      activity: location.pathname.toLowerCase().includes("unified-math-game.html") ? "game" : "home"
+    };
   } else {
     const profileSnap = await getDoc(doc(db, "studentProfiles", user.uid));
     if (!profileSnap.exists()) { await stopPresence(); return; }
