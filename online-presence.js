@@ -429,6 +429,16 @@ async function stopPresence() {
     }
   }
 }
+window.addEventListener("pagehide", () => {
+  if (activePresenceRef) deleteDoc(activePresenceRef).catch(() => {});
+});
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible" && activePresenceRef && lastIdentity) {
+    setDoc(activePresenceRef, { ...lastIdentity, lastSeen: serverTimestamp() })
+      .catch(error => console.warn("Presence refresh failed:", error));
+  }
+});
+
 async function startPresence(user) {
   if (!user) {
     await stopPresence();
