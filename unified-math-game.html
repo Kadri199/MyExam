@@ -41,7 +41,8 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <div class="progress"><div id="bar"></div></div>
 <div id="playArea">
 <div style="text-align:center"><span class="domain" id="domain">الفئة 1: الضرب</span></div>
-<div class="question" id="question">استعد!</div>\n<div id="calcNotice" class="calcNotice hidden" role="status">🚫 Calculator not allowed</div>
+<div class="question" id="question">استعد!</div>
+<div id="calcNotice" class="calcNotice hidden" role="status">🚫 Calculator not allowed</div>
 <div class="options" id="options"></div>
 <div id="feedback" aria-live="polite"></div>
 <div class="actions"><button class="secondary" id="quit">إنهاء الجولة</button></div>
@@ -313,7 +314,11 @@ $("stageNotice").classList.add("hidden");
 if(state.hearts<=0){showGate();return;}
 answerLocked=false;current=makeQuestion(state.stage,state.slot);
 $("domain").textContent="الفئة "+(state.slot+1)+": "+current.domain;
-$("question").innerHTML=current.q;\nconst isMultiplication=state.slot===0||state.slot===3||/×|نضرب|حاصل ضرب|الضرب/.test(current.q+" "+current.ex);\n$("calcNotice").classList.toggle("hidden",!isMultiplication);\nif(isMultiplication){try{window.speechSynthesis?.cancel();speakArabic("الغش ممنوع");}catch(e){console.warn("Arabic voice unavailable",e);}}\n$("feedback").textContent="";
+$("question").innerHTML=current.q;
+const isMultiplication=state.slot===0||state.slot===3||/×|نضرب|حاصل ضرب|الضرب/.test(current.q+" "+current.ex);
+$("calcNotice").classList.toggle("hidden",!isMultiplication);
+if(isMultiplication){try{window.speechSynthesis?.cancel();speakArabic("الغش ممنوع");}catch(e){console.warn("Arabic voice unavailable",e);}}
+$("feedback").textContent="";
 $("options").innerHTML="";
 current.opts.forEach(opt=>{const b=document.createElement("button");b.className="option";b.type="button";b.textContent=opt;b.addEventListener("click",()=>answer(opt,b));$("options").appendChild(b);});
 $("playArea").classList.remove("hidden");$("finish").classList.add("hidden");$("heartGate").classList.add("hidden");render();
