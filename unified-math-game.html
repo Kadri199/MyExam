@@ -267,9 +267,9 @@ $("resume").disabled=state.hearts<=0;
 if(ms<=0){state.hearts=Math.min(3,state.hearts+1);state.heartAt=state.hearts<3?Date.now()+REGEN:0;saveState();render();if(state.hearts>0){$("resume").disabled=false;$("gateTime").textContent="قلب جاهز!";}}
 }
 function applyRegen(){
-if(state.hearts>=5){state.heartAt=0;return;}
+if(state.hearts>=3){state.heartAt=0;return;}
 if(!state.heartAt)state.heartAt=Date.now()+REGEN;
-let now=Date.now();while(state.hearts<3&&state.heartAt<=now){state.hearts++;state.heartAt=state.hearts<5?state.heartAt+REGEN:0;}
+let now=Date.now();while(state.hearts<3&&state.heartAt<=now){state.hearts++;state.heartAt=state.hearts<3?state.heartAt+REGEN:0;}
 saveState();}
 function finishRound(){
 $("playArea").classList.add("hidden");$("heartGate").classList.add("hidden");$("finish").classList.remove("hidden");
