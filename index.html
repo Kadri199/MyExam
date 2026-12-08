@@ -294,9 +294,22 @@
       <div style="font-size:2.5rem;">🧠 ✖️ 🔢 📐 🏆</div>
       <h2 style="margin:8px 0;">اللعبة الرياضية الموحدة — مراحل لا نهائية!</h2>
       <p class="muted">أربع فئات في كل مرحلة: الضرب، الكسور العشرية، الهندسة، والألغاز الرياضية. الأسئلة تزداد صعوبة مع تقدمك، وحافظ على قلوبك لتصعد في الترتيب.</p>
-      <a href="./unified-math-game.html" class="hero-button" style="display:inline-block;text-decoration:none;">ابدأ التحدّي الكبير ←</a>
+      <a id="gameEntryLink" href="./unified-math-game.html" class="hero-button" style="display:inline-block;text-decoration:none;">ابدأ التحدّي الكبير ←</a>
     </section>
   </section>
+
+
+  <div id="gameEntryModal" role="dialog" aria-modal="true" aria-labelledby="gameEntryTitle" class="hidden" style="position:fixed;inset:0;z-index:3000;background:rgba(15,23,42,.72);align-items:center;justify-content:center;padding:18px;">
+    <div style="width:min(100%,440px);background:#fff;border-radius:20px;padding:24px 20px;text-align:center;box-shadow:0 20px 60px rgba(0,0,0,.3);">
+      <div style="font-size:2.5rem;margin-bottom:8px;">🎮 🏆</div>
+      <h2 id="gameEntryTitle" style="margin:0 0 8px;color:#173b67;">كيف تريد دخول التحدّي؟</h2>
+      <p style="margin:0 0 18px;color:#475569;line-height:1.8;">اختر طريقة اللعب قبل البدء.</p>
+      <button id="gameLoginChoice" type="button" style="width:100%;padding:14px;background:#2563eb;color:#fff;border:0;border-radius:12px;font-weight:800;font-size:1rem;cursor:pointer;">🔐 تسجيل الدخول والمشاركة في الترتيب</button>
+      <button id="gameGuestChoice" type="button" style="width:100%;margin-top:10px;padding:14px;background:#0f766e;color:#fff;border:0;border-radius:12px;font-weight:800;font-size:1rem;cursor:pointer;">👤 الدخول كضيف</button>
+      <p style="margin:10px 0 0;padding:10px;background:#fff7ed;border-radius:10px;color:#9a3412;font-size:.88rem;line-height:1.7;">⚠️ في وضع الضيف لن تُحفظ النقاط أو المراحل، ولن يظهر اسمك في الترتيب. ستفقد تقدمك عند مغادرة اللعبة.</p>
+      <button id="gameChoiceCancel" type="button" style="margin-top:12px;padding:8px 18px;background:#e2e8f0;color:#334155;border:0;border-radius:10px;font-weight:700;cursor:pointer;">إلغاء</button>
+    </div>
+  </div>
 
   </main>
 
@@ -342,7 +355,22 @@
   }
 })();
 </script>
-\n<script type="module" src="student.js"></script>
+\n
+<script>
+(() => {
+ const entry=document.getElementById("gameEntryLink"), modal=document.getElementById("gameEntryModal");
+ if(!entry||!modal)return;
+ const close=()=>modal.classList.add("hidden");
+ entry.addEventListener("click",e=>{e.preventDefault();modal.classList.remove("hidden");modal.style.display="flex";});
+ document.getElementById("gameLoginChoice")?.addEventListener("click",()=>{close();document.getElementById("startCard")?.scrollIntoView({behavior:"smooth",block:"start"});setTimeout(()=>document.getElementById("studentName")?.focus({preventScroll:true}),450);});
+ document.getElementById("gameGuestChoice")?.addEventListener("click",()=>{location.href="./unified-math-game.html?mode=guest";});
+ document.getElementById("gameChoiceCancel")?.addEventListener("click",close);
+ modal.addEventListener("click",e=>{if(e.target===modal)close();});
+ document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.classList.contains("hidden"))close();});
+})();
+</script>
+
+<script type="module" src="student.js"></script>
 <script type="module" src="exam-bank.js"></script>
 
 <script>
