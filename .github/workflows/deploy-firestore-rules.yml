@@ -1,6 +1,10 @@
 name: Deploy Firestore rules
 on:
   workflow_dispatch:
+  push:
+    paths:
+      - 'firestore.rules'
+      - '.github/workflows/deploy-firestore-rules.yml'
 permissions:
   contents: read
 jobs:
