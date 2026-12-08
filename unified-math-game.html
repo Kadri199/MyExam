@@ -144,9 +144,7 @@ try{
 const ref=doc(db,"unifiedGameScores",authUid);
 await runTransaction(db,async tx=>{
 const snap=await tx.get(ref);
-const previous=snap.exists()?Number(snap.data().score)||0:0;
-const best=Math.max(previous,state.score);
-tx.set(ref,{uid:authUid,name:profile.name,studentClass:profile.studentClass,score:best,updatedAt:serverTimestamp()});
+tx.set(ref,{uid:authUid,name:profile.name,studentClass:profile.studentClass,score:state.score,updatedAt:serverTimestamp()});
 });
 }catch(e){console.warn("Could not sync leaderboard score",e);$("rankStatus").textContent="تعذّر حفظ الترتيب حالياً. تحقق من قواعد Firestore.";}}
 function answer(opt,button){
@@ -186,7 +184,7 @@ saveState();}
 function finishRound(){
 $("playArea").classList.add("hidden");$("heartGate").classList.add("hidden");$("finish").classList.remove("hidden");
 $("finishText").textContent="رصيدك الحالي: "+state.score+" نقطة. تقدم المرحلة "+state.stage+" محفوظ على هذا الجهاز.";render();}
-function resetGame(){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};saveState();showQuestion();}
+function resetGame(){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};saveState();syncScore();showQuestion();}
 $("quit").addEventListener("click",finishRound);$("continue").addEventListener("click",showQuestion);$("reset").addEventListener("click",resetGame);
 $("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
 readState();applyRegen();saveState();showQuestion();regenTicker=setInterval(()=>{applyRegen();if(!$("heartGate").classList.contains("hidden"))updateGate();render();},1000);
