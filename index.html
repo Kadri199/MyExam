@@ -356,18 +356,50 @@
 })();
 </script>
 \n
-<script>
-(() => {
- const entry=document.getElementById("gameEntryLink"), modal=document.getElementById("gameEntryModal");
- if(!entry||!modal)return;
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { firebaseConfig } from "./firebase-config.js";
+
+const app=initializeApp(firebaseConfig);
+const auth=getAuth(app);
+const entry=document.getElementById("gameEntryLink");
+const modal=document.getElementById("gameEntryModal");
+if(entry&&modal){
+ let signedInUser=auth.currentUser;
+ let authReady=false;
+ const authReadyPromise=new Promise(resolve=>{
+   const stop=onAuthStateChanged(auth,user=>{
+     signedInUser=user;
+     if(!authReady){authReady=true;stop();resolve(user);}
+   });
+ });
  const close=()=>modal.classList.add("hidden");
- entry.addEventListener("click",e=>{e.preventDefault();modal.classList.remove("hidden");modal.style.display="flex";});
- document.getElementById("gameLoginChoice")?.addEventListener("click",()=>{close();document.getElementById("startCard")?.scrollIntoView({behavior:"smooth",block:"start"});setTimeout(()=>document.getElementById("studentName")?.focus({preventScroll:true}),450);});
+ entry.addEventListener("click",async e=>{
+   e.preventDefault();
+   if(!authReady)await authReadyPromise;
+   if(signedInUser&&signedInUser.email!=="afterdark706@gmail.com"){
+     location.href="./unified-math-game.html";
+     return;
+   }
+   modal.classList.remove("hidden");
+   modal.style.display="flex";
+ });
+ document.getElementById("gameLoginChoice")?.addEventListener("click",async()=>{
+   if(!authReady)await authReadyPromise;
+   if(signedInUser&&signedInUser.email!=="afterdark706@gmail.com"){
+     location.href="./unified-math-game.html";
+     return;
+   }
+   close();
+   document.getElementById("startCard")?.scrollIntoView({behavior:"smooth",block:"start"});
+   setTimeout(()=>document.getElementById("studentName")?.focus({preventScroll:true}),450);
+ });
  document.getElementById("gameGuestChoice")?.addEventListener("click",()=>{location.href="./unified-math-game.html?mode=guest";});
  document.getElementById("gameChoiceCancel")?.addEventListener("click",close);
  modal.addEventListener("click",e=>{if(e.target===modal)close();});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!modal.classList.contains("hidden"))close();});
-})();
+}
 </script>
 
 <script type="module" src="student.js"></script>
