@@ -132,10 +132,12 @@ function makeQuestion(stage,slot){
        return done(frac(top,den),[frac(top+1,den),frac(Math.max(1,top-1),den),frac(top,den+1)]);
      }
      if(kind===1){
-       const den=d1*d2/gcd(d1,d2),top=n1*(den/d1)-n2*(den/d2);
-       q="احسب الفرق: \\("+frac(n1,d1)+"-"+frac(n2,d2)+"\\)";
+       let aa=n1,bb=d1,cc=n2,dd=d2;
+       if(aa*dd<cc*bb){[aa,cc]=[cc,aa];[bb,dd]=[dd,bb];}
+       const den=bb*dd/gcd(bb,dd),top=aa*(den/bb)-cc*(den/dd);
+       q="احسب الفرق: \\("+frac(aa,bb)+"-"+frac(cc,dd)+"\\)";
        ex="نوحّد المقامين، ثم نطرح البسطين.";
-       return done(frac(Math.max(0,top),den),[frac(Math.max(0,top)+1,den),frac(Math.max(0,top-1),den),frac(Math.max(0,top),den+1)]);
+       return done(frac(top,den),[frac(top+1,den),frac(Math.max(0,top-1),den),frac(top,den+1)]);
      }
      if(kind===2){
        q="احسب حاصل الضرب: \\("+frac(n1,d1)+"\\times"+frac(n2,d2)+"\\)";
