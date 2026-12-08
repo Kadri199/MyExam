@@ -10,7 +10,7 @@
 header{padding:16px max(16px,calc((100% - 940px)/2));display:flex;justify-content:space-between;align-items:center;background:#fff;gap:12px}header a{color:#2563eb;text-decoration:none;font-weight:bold}
 main{max-width:900px;margin:22px auto;padding:0 14px}.card{background:#fff;border-radius:22px;padding:22px;box-shadow:0 12px 35px #1e3a8a12;margin-bottom:18px}
 h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:center}.sub{color:#64748b;line-height:1.8;text-align:center}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}.stat{background:#eff6ff;border-radius:13px;padding:10px;text-align:center}.stat span{display:block;color:#64748b;font-size:.86rem}.stat strong{display:block;font-size:1.2rem;color:#1d4ed8;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}.stat{background:#eff6ff;border-radius:13px;padding:10px;text-align:center}.stat span{display:block;color:#64748b;font-size:.86rem}.stat strong{display:block;font-size:1.2rem;color:#1d4ed8;margin-top:4px}.rankPanel{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;background:linear-gradient(110deg,#fef3c7,#fffbeb);border:1px solid #fcd34d;border-radius:15px;padding:12px 16px;margin:10px 0 16px}.rankPanel .rankName{font-size:1.25rem;font-weight:900;color:#92400e}.rankPanel .rankMeta{font-size:.88rem;color:#92400e}.rankTrack{height:7px;background:#fde68a;border-radius:20px;overflow:hidden;margin-top:7px}.rankTrack>div{height:100%;background:#d97706;width:0;transition:width .3s}.rankRow .rankTitle{font-size:.82rem;color:#92400e;font-weight:800;margin-inline-start:auto;white-space:nowrap}
 .hearts{font-size:1.65rem;letter-spacing:3px;text-align:center;margin:10px}.progress{height:9px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:16px 0}.progress div{height:100%;width:0;background:#22c55e;transition:width .2s}
 .domain{display:inline-block;background:#dbeafe;color:#1d4ed8;border-radius:20px;padding:7px 13px;font-weight:800}.question{font-size:clamp(1.35rem,5vw,2.2rem);font-weight:900;text-align:center;line-height:1.8;margin:18px 0;color:#0f172a}
 .options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.option{border:2px solid #dbeafe;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px;font-size:1.05rem;font-weight:800;cursor:pointer;min-height:58px}.option:hover{border-color:#2563eb}.option:disabled{opacity:.7;cursor:default}.option.correct{background:#dcfce7;border-color:#16a34a;box-shadow:0 0 0 3px #22c55e55,0 0 22px 7px #22c55e99;animation:greenPulse .65s ease-in-out 2}.option.wrong{background:#fee2e2;border-color:#dc2626;box-shadow:0 0 0 3px #ef444455,0 0 22px 7px #ef444499;animation:redPulse .25s ease-in-out 3}@keyframes greenPulse{50%{box-shadow:0 0 0 5px #22c55e66,0 0 30px 12px #22c55ecc}}@keyframes redPulse{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
@@ -31,6 +31,10 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <div class="stat"><span>النقاط المتراكمة</span><strong id="score">0</strong></div>
 <div class="stat"><span>سؤال المرحلة</span><strong id="questionNo">1 / 4</strong></div>
 <div class="stat"><span>الحساب</span><strong id="player">ضيف</strong></div>
+</div>
+<div class="rankPanel" id="rankPanel">
+ <div><div class="rankMeta">رتبتك الحالية</div><div class="rankName" id="rankName">مبتدئ</div><div class="rankMeta" id="rankProgressText">ابدأ جمع النقاط للترقية</div></div>
+ <div style="flex:1;min-width:120px;max-width:260px"><div class="rankMeta" id="rankNextText">الرتبة التالية: مجتهد</div><div class="rankTrack"><div id="rankProgress"></div></div></div>
 </div>
 <div class="hearts" id="hearts" aria-label="القلوب">❤️❤️❤️❤️❤️</div>
 <div class="progress"><div id="bar"></div></div>
@@ -161,10 +165,48 @@ function speakArabic(text,pitch=1,rate=1){
  try{if(!("speechSynthesis" in window))return;const u=new SpeechSynthesisUtterance(text);u.lang="ar-SA";u.pitch=pitch;u.rate=rate;u.volume=1;const voices=window.speechSynthesis.getVoices();const ar=voices.find(v=>/^ar([-_]|$)/i.test(v.lang));if(ar)u.voice=ar;window.speechSynthesis.speak(u);}catch(e){console.warn("Speech unavailable",e);}
 }
 function speakHeartLoss(){try{window.speechSynthesis?.cancel();}catch(e){}speakArabic("خسرت قلباً! حاول من جديد.",.9,1);setTimeout(()=>speakArabic("مجددا يا بطل",1.35,.92),1450);}
+const RANKS=[
+ {min:0,max:400,name:"مبتدئ"},
+ {min:401,max:900,name:"مجتهد"},
+ {min:901,max:1400,name:"مثابر"},
+ {min:1401,max:1900,name:"تقني"},
+ {min:1901,max:2400,name:"مهندس"},
+ {min:2401,max:2900,name:"مهندس دولة"},
+ {min:2901,max:3400,name:"خبير رياضيات"},
+ {min:3401,max:3900,name:"خبير أول"},
+ {min:3901,max:4400,name:"باحث رياضي"},
+ {min:4401,max:4900,name:"باحث متميز"},
+ {min:4901,max:5400,name:"عالم رياضيات"},
+ {min:5401,max:5900,name:"عالم متميز"},
+ {min:5901,max:6400,name:"عبقري"},
+ {min:6401,max:6900,name:"عبقري استثنائي"},
+ {min:6901,max:7400,name:"أسطورة الرياضيات"},
+ {min:7401,max:7900,name:"أسطورة ذهبية"},
+ {min:7901,max:8400,name:"بطل الرياضيات"},
+ {min:8401,max:8900,name:"بطل الأبطال"},
+ {min:8901,max:9400,name:"أسطورة النخبة"},
+ {min:9401,max:9900,name:"سيد الأرقام"},
+ {min:9901,max:10400,name:"إمبراطور الرياضيات"}
+];
+function rankInfo(points){
+ const p=Math.max(0,Math.floor(Number(points)||0));
+ let i=RANKS.findIndex(r=>p>=r.min&&p<=r.max);
+ if(i<0&&p>RANKS[RANKS.length-1].max){
+   const extra=Math.floor((p-RANKS[RANKS.length-1].max-1)/500)+1;
+   return {name:"إمبراطور الرياضيات "+(extra+1),next:"رتبة أسطورية "+(extra+1),min:RANKS[RANKS.length-1].max+1+(extra-1)*500,max:RANKS[RANKS.length-1].max+extra*500};
+ }
+ const r=RANKS[Math.max(0,i)],next=RANKS[i+1];
+ return {name:r.name,next:next?next.name:"إمبراطور الرياضيات 2",min:r.min,max:r.max};
+}
 function render(){
 $("stage").textContent=state.stage;$("score").textContent=state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
 $("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(5-state.hearts);
 $("bar").style.width=(state.slot/4*100)+"%";
+const r=rankInfo(state.score),span=r.max-r.min+1,progress=Math.min(100,Math.max(0,(state.score-r.min+1)/span*100));
+$("rankName").textContent=r.name;$("rankProgressText").textContent="رصيدك: "+state.score+" نقطة";
+$("rankNextText").textContent="الرتبة التالية: "+r.next;
+$("rankProgress").style.width=progress+"%";
+$("rankProgressText").textContent=state.score>=r.max?"وصلت إلى أعلى هذه الرتبة!":"رصيدك: "+state.score+" نقطة • بقي "+Math.max(0,r.max-state.score+1)+" نقطة للترقية";
 }
 function showQuestion(){
 $("stageNotice").classList.add("hidden");
@@ -246,7 +288,7 @@ catch(e){console.warn("Student profile unavailable",e);authUid=null;profile=null
 }
 if(authUid&&profile){rankStop=onSnapshot(query(collection(db,"unifiedGameScores"),orderBy("score","desc"),limit(10)),snap=>{
 $("rankStatus").textContent="الترتيب المباشر للتلاميذ المسجّلين";
-$("rankRows").innerHTML="";snap.docs.forEach((d,i)=>{const data=d.data(),row=document.createElement("div");row.className="rankRow";const place=document.createElement("span");place.className="place";place.textContent=["🥇","🥈","🥉"][i]||String(i+1);const name=document.createElement("strong");name.textContent=(data.name||"تلميذ")+" ("+String(data.studentClass||"").replace("Class ","1م")+")";const score=document.createElement("span");score.className="score";score.textContent=(data.score||0)+" نقطة";row.append(place,name,score);$("rankRows").appendChild(row);});
+$("rankRows").innerHTML="";snap.docs.forEach((d,i)=>{const data=d.data(),row=document.createElement("div");row.className="rankRow";const place=document.createElement("span");place.className="place";place.textContent=["🥇","🥈","🥉"][i]||String(i+1);const name=document.createElement("strong");name.textContent=(data.name||"تلميذ")+" ("+String(data.studentClass||"").replace("Class ","1م")+")";const rank=document.createElement("span");rank.className="rankTitle";rank.textContent=rankInfo(data.score||0).name;const score=document.createElement("span");score.className="score";score.textContent=(data.score||0)+" نقطة";row.append(place,name,rank,score);$("rankRows").appendChild(row);});
 },e=>{$("rankStatus").textContent="تعذّر تحميل الترتيب: "+e.message;});}
 else{$("rankStatus").textContent=FORCE_GUEST?"أنت تلعب كضيف. لن تُحفظ نتائجك ولن تظهر في الترتيب.":"سجّل الدخول من الرئيسية لتظهر في الترتيب المباشر. الضيوف يلعبون دون ترتيب."; $("rankRows").innerHTML="";}
 });
