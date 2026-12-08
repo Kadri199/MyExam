@@ -5,8 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#2563eb">
 <script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=ca-pub-4555587083776723" crossorigin="anonymous"></script>
-<script>window.MathJax={tex:{inlineMath:[["\\(","\\)"]],displayMath:[["\\[","\\]"]]},options:{skipHtmlTags:['script','noscript','style','textarea','pre','code']}};</script>
-<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-mml-chtml.js"></script>
 <title>تحدّي الرياضيات الكبير | Kadri_Class</title>
 <style>
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:linear-gradient(145deg,#eff6ff,#f0fdf4);font-family:Tahoma,Arial,sans-serif;color:#172554}
@@ -95,12 +93,12 @@ function fmt(n){return String(Number(Number(n).toFixed(4))).replace(".", "٫");}
 function decoySet(answer,spread){let set=new Set([Number(answer)]);let tries=0;while(set.size<4&&tries++<100){let d=(rnd(2)?1:-1)*(rnd(Math.max(2,spread))+1);let v=Number((Number(answer)+d).toFixed(4));if(v>=0)set.add(v);}while(set.size<4)set.add(Number(answer)+set.size+1);return Array.from(set).sort(()=>Math.random()-.5);}
 function makeQuestion(stage,slot){
  const s=Math.max(1,stage),domain=domains[slot];let q="",a="",ex="",wrong=[];
- let mathOptions=false;
+ 
  const done=(answer,bad)=>{
    a=String(answer);wrong=bad.map(String).filter(v=>v!==a);
    while(wrong.length<3)wrong.push(String(Number(answer)+wrong.length+1));
    const opts=[a,...wrong.slice(0,3)].sort(()=>Math.random()-.5);
-   return {q,a,opts,ex,domain,mathOptions,points:[7,14,21,28][slot]};
+   return {q,a,opts,ex,domain,points:[7,14,21,28][slot]};
  };
  const f=n=>fmt(Number(n.toFixed(4)));
  if(slot===0){
@@ -127,43 +125,6 @@ function makeQuestion(stage,slot){
      ex="نقسم البسط على 10 أو 100 أو 1000... حسب المقام، ثم نضع الفاصلة في الموضع المناسب.";
      const wrong=[String(Number((value+1).toFixed(digits))).replace(".",","),String(Number((value+2).toFixed(digits))).replace(".",","),String(Number((value/10).toFixed(digits))).replace(".",",")];
      return done(decimal,wrong);
-   }
-   if(Math.random()<.62){
-     mathOptions=true;
-     const gcd=(a,b)=>b?gcd(b,a%b):a;
-     const frac=(n,d)=>{const g=gcd(Math.abs(n),Math.abs(d));return "\\frac{"+(n/g)+"}{"+(d/g)+"}";};
-     const d1=2+rnd(Math.min(9,3+Math.floor(s/2))),d2=2+rnd(Math.min(9,3+Math.floor(s/2)));
-     const n1=1+rnd(d1-1),n2=1+rnd(d2-1),kind=rnd(Math.min(5,2+Math.floor(s/2)));
-     if(kind===0){
-       const den=d1*d2/gcd(d1,d2),top=n1*(den/d1)+n2*(den/d2);
-       q="احسب مجموع الكسرين: \\("+frac(n1,d1)+"+"+frac(n2,d2)+"\\)";
-       ex="نوحّد المقامين، ثم نجمع البسطين ونبسط النتيجة إن أمكن.";
-       return done(frac(top,den),[frac(top+1,den),frac(Math.max(1,top-1),den),frac(top,den+1)]);
-     }
-     if(kind===1){
-       let aa=n1,bb=d1,cc=n2,dd=d2;
-       if(aa*dd<cc*bb){[aa,cc]=[cc,aa];[bb,dd]=[dd,bb];}
-       const den=bb*dd/gcd(bb,dd),top=aa*(den/bb)-cc*(den/dd);
-       q="احسب الفرق: \\("+frac(aa,bb)+"-"+frac(cc,dd)+"\\)";
-       ex="نوحّد المقامين، ثم نطرح البسطين.";
-       return done(frac(top,den),[frac(top+1,den),frac(Math.max(0,top-1),den),frac(top,den+1)]);
-     }
-     if(kind===2){
-       q="احسب حاصل الضرب: \\("+frac(n1,d1)+"\\times"+frac(n2,d2)+"\\)";
-       ex="نضرب البسط في البسط والمقام في المقام، ثم نبسط.";
-       return done(frac(n1*n2,d1*d2),[frac(n1*n2+1,d1*d2),frac(n1*n2,d1*d2+1),frac(n1+n2,d1+d2)]);
-     }
-     if(kind===3){
-       const left=n1*d2,right=n2*d1,sign=left===right?"=":left>right?"\\gt":"\\lt";
-       const opposite=sign==="\\gt"?"\\lt":"\\gt";
-       q="قارن بين الكسرين: \\("+frac(n1,d1)+"\\; ? \\;"+frac(n2,d2)+"\\)";
-       ex="نوحّد المقامين أو نقارن بالضرب التبادلي.";
-       return done(frac(n1,d1)+" "+sign+" "+frac(n2,d2),[frac(n1,d1)+" "+opposite+" "+frac(n2,d2),frac(n1,d1)+" = "+frac(n2,d2),frac(n2,d2)+" "+sign+" "+frac(n1,d1)]);
-     }
-     const mult=2+rnd(4),top=n1*mult,den=d1*mult;
-     q="بسّط الكسر: \\("+frac(top,den)+"\\)";
-     ex="نقسم البسط والمقام على قاسم مشترك أكبر من 1.";
-     return done(frac(n1,d1),[frac(top+1,den),frac(top,den+1),frac(n1+1,d1)]);
    }
    const p=Math.min(5,1+Math.floor(s/2)),count=s>=5?4:3,vals=[];
    while(vals.length<count){const v=Number((rnd(90000)/10**p).toFixed(p));if(!vals.includes(v))vals.push(v);}
@@ -343,9 +304,8 @@ answerLocked=false;current=makeQuestion(state.stage,state.slot);
 $("domain").textContent="الفئة "+(state.slot+1)+": "+current.domain;
 $("question").innerHTML=current.q;$("feedback").textContent="";
 $("options").innerHTML="";
-current.opts.forEach(opt=>{const b=document.createElement("button");b.className="option";b.type="button";if(current.mathOptions)b.innerHTML="\\("+opt+"\\)";else b.textContent=opt;b.addEventListener("click",()=>answer(opt,b));$("options").appendChild(b);});
+current.opts.forEach(opt=>{const b=document.createElement("button");b.className="option";b.type="button";b.textContent=opt;b.addEventListener("click",()=>answer(opt,b));$("options").appendChild(b);});
 $("playArea").classList.remove("hidden");$("finish").classList.add("hidden");$("heartGate").classList.add("hidden");render();
-if(window.MathJax?.typesetPromise)window.MathJax.typesetPromise([$("question"),$("options")]).catch(e=>console.warn("Math rendering failed",e));
 }
 async function syncScore(){
 if(!authUid||!profile)return;
