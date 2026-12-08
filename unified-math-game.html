@@ -120,12 +120,12 @@ function makeQuestion(stage,slot){
  }
  if(slot===1){
    if(Math.random()<.22){
-     const digits=Math.min(4,1+Math.floor(s/3)),den=10**digits,num=1+rnd(Math.min(9000,den*9));
-     const whole=Math.floor(num/den),rem=num%den;
-     const raw=String(num)+"/"+String(den),decimal=fmt(num/den);
-     q="اكتب العدد العشري "+raw+" بالكتابة العشرية باستعمال الفاصلة.";
-     ex="نقسم البسط على المقام، ثم نكتب العدد باستعمال الفاصلة العشرية.";
-     const wrong=[fmt(num/den+1),fmt(Math.max(0,num/den-.1)),fmt(num/den*10)].filter(x=>x!==decimal);
+     const digits=Math.min(4,1+Math.floor(s/3)),den=10**digits;
+     let num=1+rnd(Math.min(9000,den*9)-1);if(num%den===0)num++;
+     const raw=String(num)+"/"+String(den),value=num/den,decimal=String(Number(value.toFixed(digits))).replace(".",",");
+     q="اكتب الكسر العشري "+raw+" على شكل عدد عشري باستعمال الفاصلة.";
+     ex="نقسم البسط على 10 أو 100 أو 1000... حسب المقام، ثم نضع الفاصلة في الموضع المناسب.";
+     const wrong=[String(Number((value+1).toFixed(digits))).replace(".",","),String(Number((value+2).toFixed(digits))).replace(".",","),String(Number((value/10).toFixed(digits))).replace(".",",")];
      return done(decimal,wrong);
    }
    if(Math.random()<.62){
@@ -200,8 +200,8 @@ function makeQuestion(stage,slot){
    if(kind===1){
      const variants=[
        ["أضلاعه المتقابلة متوازية ومتساوية","متوازي أضلاع",["شبه منحرف","مثلث","دائرة"]],
-       ["قطراه متساويان وينصف كلٌّ منهما الآخر","مستطيل",["معيّن","شبه منحرف","مثلث"]],
-       ["قطراه متعامدان وينصف كلٌّ منهما الآخر","معيّن",["مستطيل","شبه منحرف","خماسي"]],
+       ["قطراه متساويان وينصف كلٌّ منهما الآخر وأضلاعه المتقابلة متساوية","مستطيل",["معيّن","شبه منحرف","مثلث"]],
+       ["قطراه متعامدان وينصف كلٌّ منهما الآخر وليس له أربع زوايا قائمة","معيّن",["مستطيل","شبه منحرف","خماسي"]],
        ["أضلاعه الأربعة متساوية وزواياه قائمة","مربع",["مستطيل غير مربع","معيّن غير مربع","متوازي أضلاع"]],
        ["قطراه متساويان ومتعامدان وينصف كلٌّ منهما الآخر","مربع",["مستطيل غير مربع","معيّن غير مربع","شبه منحرف"]]
      ];
@@ -264,7 +264,7 @@ function makeQuestion(stage,slot){
  }
  if(kind===4){
    const count=2+rnd(3),prices=Array.from({length:count},()=>8+rnd(42)),qty=prices.map(()=>1+rnd(4)),total=prices.reduce((a,p,i)=>a+p*qty[i],0),paid=total+15+rnd(100),change=paid-total;
-   q="اشترت سلمى "+prices.map((p,i)=>qty[i]+" أشياء ثمن الواحد "+p+" دج").join("، ")+"، ودفعت "+paid+" دج. ما الباقي؟";
+   q="اشترت سلمى "+prices.map((p,i)=>qty[i]+" قطع بثمن "+p+" دج للقطعة").join("، ")+"، ودفعت "+paid+" دج. ما الباقي؟";
    ex="نحسب ثمن كل صنف حسب العدد، ثم نجمع ونطرح من المبلغ المدفوع.";
    return done(change+" دج",[total+" دج",(paid+total)+" دج",Math.max(0,change-5)+" دج"]);
  }
