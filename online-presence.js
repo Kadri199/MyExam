@@ -110,7 +110,7 @@ function renderList() {
     const wins = Number.isSafeInteger(stats.wins) && stats.wins >= 0 ? stats.wins : 0;
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
     const canChallenge = currentProfile && currentUser && pupil.uid !== currentUser.uid;
-    const challengeButton = canChallenge
+    const challengeButton = canChallenge && pupil.activity !== "game"
       ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاه</button>`
       : "";
     return `
@@ -126,7 +126,7 @@ function renderList() {
           <span class="online-record" title="الفوز / الخسارة">
             <b class="online-wins">${wins}</b><span>/</span><b class="online-losses">${losses}</b>
           </span>
-          <span class="online-status"><i class="online-dot"></i> متصل</span>
+          <span class="online-status"><i class="online-dot"></i> ${pupil.activity === "game" ? "يلعب الآن" : "متصل"}</span>
           ${challengeButton}
         </div>
       </div>`;
@@ -394,24 +394,26 @@ async function reconcileCompletedDuels(uid) {
   }
 }
 
-onSnapshot(collection(db, "onlinePresence"), snapshot => {
-  presenceRows = snapshot.docs.map(item => item.data());
-  presenceReady = true;
-  renderList();
-}, error => {
-  console.error("Online presence listener failed:", error);
-  if (summaryNode) summaryNode.textContent = "تعذر تحميل قائمة المتصلين.";
-  if (listNode) listNode.innerHTML = '<p class="online-empty">تعذر تحميل القائمة حالياً.</p>';
-});
-onSnapshot(collection(db, "challengeStats"), snapshot => {
-  statsByUid = new Map(snapshot.docs.map(item => [item.id, item.data()]));
-  statsReady = true;
-  renderList();
-}, error => {
-  console.warn("Challenge statistics are not available yet:", error);
-  statsReady = true;
-  renderList();
-});
+if (listNode && countNode) {
+  onSnapshot(collection(db, "onlinePresence"), snapshot => {
+    presenceRows = snapshot.docs.map(item => item.data());
+    presenceReady = true;
+    renderList();
+  }, error => {
+    console.error("Online presence listener failed:", error);
+    if (summaryNode) summaryNode.textContent = "تعذر تحميل قائمة المتصلين.";
+    if (listNode) listNode.innerHTML = '<p class="online-empty">تعذر تحميل القائمة حالياً.</p>';
+  });
+  onSnapshot(collection(db, "challengeStats"), snapshot => {
+    statsByUid = new Map(snapshot.docs.map(item => [item.id, item.data()]));
+    statsReady = true;
+    renderList();
+  }, error => {
+    console.warn("Challenge statistics are not available yet:", error);
+    statsReady = true;
+    renderList();
+  });
+}
 setInterval(() => { renderList(); renderInbox(); }, 5_000);
 
 async function stopPresence() {
@@ -443,7 +445,8 @@ async function startPresence(user) {
     identity = {
       uid: user.uid, role: "student",
       name: String(data.name || "").slice(0, 100),
-      studentClass: String(data.studentClass || "")
+      studentClass: String(data.studentClass || ""),
+      activity: location.pathname.toLowerCase().includes("unified-math-game.html") ? "game" : "home"
     };
     currentProfile = data;
   }
@@ -472,8 +475,17 @@ function setupInviteListeners(user) {
     renderList(); renderInbox();
     return;
   }
+  if (!inboxNode) {
+    reconcileCompletedDuels(user.uid);
+    return;
+  }
   incomingStop = onSnapshot(query(collection(db, "duelInvitations"), where("toUid", "==", user.uid)), snapshot => {
+    const previousIds = new Set(incomingInvites.filter(x => x.status === "pending").map(x => x.id));
     incomingInvites = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
+    const fresh = incomingInvites.find(inv => inv.status === "pending"
+      && !previousIds.has(inv.id) && timestampMs(inv.createdAt) > 0
+      && Date.now() - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS);
+    if (fresh) openModal();
     renderInbox();
   }, error => console.warn("Incoming duel invitations unavailable:", error));
   reconcileCompletedDuels(user.uid);
