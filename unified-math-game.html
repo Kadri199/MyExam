@@ -36,7 +36,7 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
  <div><div class="rankMeta">رتبتك الحالية</div><div class="rankName" id="rankName">مبتدئ</div><div class="rankMeta" id="rankProgressText">ابدأ جمع النقاط للترقية</div></div>
  <div style="flex:1;min-width:120px;max-width:260px"><div class="rankMeta" id="rankNextText">الرتبة التالية: مجتهد</div><div class="rankTrack"><div id="rankProgress"></div></div></div>
 </div>
-<div class="hearts" id="hearts" aria-label="القلوب">❤️❤️❤️❤️❤️</div>
+<div class="hearts" id="hearts" aria-label="القلوب">❤️❤️❤️</div>
 <div class="progress"><div id="bar"></div></div>
 <div id="playArea">
 <div style="text-align:center"><span class="domain" id="domain">الفئة 1: الضرب</span></div>
@@ -56,7 +56,7 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 <div style="font-size:3rem">💔⏳</div><h2>نفدت القلوب!</h2>
 <p class="sub">انتظر حتى تستعيد قلباً واحداً للعودة إلى التحدي. هذا النظام نفسه للضيف وللتلميذ المسجّل.</p>
 <div class="gateTime" id="gateTime">03:00</div>
-<p class="sub">قلب جديد كل 3 دقائق، حتى استعادة القلوب الخمسة (15 دقيقة).</p>
+<p class="sub">قلب جديد كل 3 دقائق، حتى استعادة القلوب الثلاثة (9 دقائق).</p>
 <button id="resume" class="primary" disabled>العودة إلى اللعب</button>
 <div class="note small" style="margin-top:12px">🚧 خيار مشاهدة إعلان مدته 29 ثانية مقابل قلب واحد سيضاف لاحقاً. لا توجد إعلانات في هذه النسخة.</div>
 </div>
@@ -82,9 +82,9 @@ const $=id=>document.getElementById(id);
 const STORE="kadri_unified_math_game_v1", REGEN=180000;
 const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
 const domains=["الضرب","الكسور العشرية","الهندسة","الألغاز الرياضية"];
-let state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};
+let state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
 let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
-function readState(){if(FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(5,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
+function readState(){if(FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(3,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
 function saveState(){if(FORCE_GUEST)return;localStorage.setItem(STORE,JSON.stringify(state));}
 function rnd(n){return Math.floor(Math.random()*n);}
 function pick(arr){return arr[rnd(arr.length)];}
@@ -200,7 +200,7 @@ function rankInfo(points){
 }
 function render(){
 $("stage").textContent=state.stage;$("score").textContent=state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
-$("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(5-state.hearts);
+$("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(3-state.hearts);
 $("bar").style.width=(state.slot/4*100)+"%";
 const r=rankInfo(state.score),span=r.max-r.min+1,progress=Math.min(100,Math.max(0,(state.score-r.min+1)/span*100));
 $("rankName").textContent=r.name;$("rankProgressText").textContent="رصيدك: "+state.score+" نقطة";
@@ -248,33 +248,33 @@ setTimeout(()=>showQuestion(),1000);
 }
 }else{
 button.classList.add("wrong");
-const lossOrdinal=5-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
+const lossOrdinal=3-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
 if(lossOrdinal<=3){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و8 نقاط؛ أعد المرحلة من البداية.";}
 else{state.score=Math.max(0,state.score-16);state.stage=Math.max(1,state.stage-2);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و16 نقطة؛ تراجعت مرحلتين.";}
 speakHeartLoss();
-if(state.hearts<5&&!state.heartAt)state.heartAt=Date.now()+REGEN;
+if(state.hearts<3&&!state.heartAt)state.heartAt=Date.now()+REGEN;
 saveState();render();syncScore();
 setTimeout(()=>{if(state.hearts<=0)showGate();else showQuestion();},1900);
 }}
 function showGate(){
 $("playArea").classList.add("hidden");$("finish").classList.add("hidden");$("heartGate").classList.remove("hidden");$("resume").disabled=state.hearts<=0;updateGate();render();}
 function updateGate(){
-if(state.hearts>=5){state.heartAt=0;saveState();$("gateTime").textContent="00:00";$("resume").disabled=false;return;}
+if(state.hearts>=3){state.heartAt=0;saveState();$("gateTime").textContent="00:00";$("resume").disabled=false;return;}
 if(!state.heartAt)state.heartAt=Date.now()+REGEN;
 const ms=Math.max(0,state.heartAt-Date.now());const s=Math.ceil(ms/1000);
 $("gateTime").textContent=String(Math.floor(s/60)).padStart(2,"0")+":"+String(s%60).padStart(2,"0");
 $("resume").disabled=state.hearts<=0;
-if(ms<=0){state.hearts=Math.min(5,state.hearts+1);state.heartAt=state.hearts<5?Date.now()+REGEN:0;saveState();render();if(state.hearts>0){$("resume").disabled=false;$("gateTime").textContent="قلب جاهز!";}}
+if(ms<=0){state.hearts=Math.min(3,state.hearts+1);state.heartAt=state.hearts<3?Date.now()+REGEN:0;saveState();render();if(state.hearts>0){$("resume").disabled=false;$("gateTime").textContent="قلب جاهز!";}}
 }
 function applyRegen(){
 if(state.hearts>=5){state.heartAt=0;return;}
 if(!state.heartAt)state.heartAt=Date.now()+REGEN;
-let now=Date.now();while(state.hearts<5&&state.heartAt<=now){state.hearts++;state.heartAt=state.hearts<5?state.heartAt+REGEN:0;}
+let now=Date.now();while(state.hearts<3&&state.heartAt<=now){state.hearts++;state.heartAt=state.hearts<5?state.heartAt+REGEN:0;}
 saveState();}
 function finishRound(){
 $("playArea").classList.add("hidden");$("heartGate").classList.add("hidden");$("finish").classList.remove("hidden");
 $("finishText").textContent="رصيدك الحالي: "+state.score+" نقطة. تقدم المرحلة "+state.stage+" محفوظ على هذا الجهاز.";render();}
-function resetGame(){state={stage:1,slot:0,score:0,hearts:5,heartAt:0,started:true};saveState();syncScore();showQuestion();}
+function resetGame(){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};saveState();syncScore();showQuestion();}
 $("goNextStage").addEventListener("click",showQuestion);
 $("quit").addEventListener("click",finishRound);$("continue").addEventListener("click",showQuestion);$("reset").addEventListener("click",resetGame);
 $("resume").addEventListener("click",()=>{if(state.hearts>0)showQuestion();});
