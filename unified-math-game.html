@@ -284,8 +284,26 @@ onAuthStateChanged(auth,async user=>{
 authUid=!FORCE_GUEST&&user&&user.email!=="afterdark706@gmail.com"?user.uid:null;profile=null;
 if(rankStop){rankStop();rankStop=null;}
 if(authUid){
-try{const snap=await getDoc(doc(db,"studentProfiles",authUid));if(snap.exists()){profile=snap.data();$("player").textContent=profile.name||"تلميذ";await syncScore();}}
-catch(e){console.warn("Student profile unavailable",e);authUid=null;profile=null;}
+try{
+ const snap=await getDoc(doc(db,"studentProfiles",authUid));
+ if(snap.exists()){
+  profile=snap.data();
+  $("player").textContent=profile.name||"تلميذ";
+  // Firestore is the shared score source across the app and all browsers.
+  // If an older device previously overwrote the cloud score with zero,
+  // preserve a non-zero local score once so it can be migrated back.
+  const scoreRef=doc(db,"unifiedGameScores",authUid);
+  const scoreSnap=await getDoc(scoreRef);
+  if(scoreSnap.exists()){
+   const cloudScore=Math.max(0,Math.floor(Number(scoreSnap.data().score)||0));
+   state.score=cloudScore>0?cloudScore:Math.max(0,Math.floor(Number(state.score)||0));
+  }
+  saveState();
+  render();
+  await syncScore();
+ }
+}
+catch(e){console.warn("Student profile or game score unavailable",e);authUid=null;profile=null;}
 }
 if(authUid&&profile){rankStop=onSnapshot(query(collection(db,"unifiedGameScores"),orderBy("score","desc"),limit(10)),snap=>{
 $("rankStatus").textContent="الترتيب المباشر للتلاميذ المسجّلين";
