@@ -13,7 +13,7 @@ h1{margin:8px 0;color:#1d4ed8;font-size:clamp(1.55rem,5vw,2.2rem);text-align:cen
 .stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px;margin:18px 0}.stat{background:#eff6ff;border-radius:13px;padding:10px;text-align:center}.stat span{display:block;color:#64748b;font-size:.86rem}.stat strong{display:block;font-size:1.2rem;color:#1d4ed8;margin-top:4px}
 .hearts{font-size:1.65rem;letter-spacing:3px;text-align:center;margin:10px}.progress{height:9px;background:#e2e8f0;border-radius:20px;overflow:hidden;margin:16px 0}.progress div{height:100%;width:0;background:#22c55e;transition:width .2s}
 .domain{display:inline-block;background:#dbeafe;color:#1d4ed8;border-radius:20px;padding:7px 13px;font-weight:800}.question{font-size:clamp(1.35rem,5vw,2.2rem);font-weight:900;text-align:center;line-height:1.8;margin:18px 0;color:#0f172a}
-.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.option{border:2px solid #dbeafe;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px;font-size:1.05rem;font-weight:800;cursor:pointer;min-height:58px}.option:hover{border-color:#2563eb}.option:disabled{opacity:.7;cursor:default}.option.correct{background:#dcfce7;border-color:#16a34a}.option.wrong{background:#fee2e2;border-color:#dc2626}
+.options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.option{border:2px solid #dbeafe;background:#f8fafc;color:#1e293b;border-radius:14px;padding:14px;font-size:1.05rem;font-weight:800;cursor:pointer;min-height:58px}.option:hover{border-color:#2563eb}.option:disabled{opacity:.7;cursor:default}.option.correct{background:#dcfce7;border-color:#16a34a;box-shadow:0 0 0 3px #22c55e55,0 0 22px 7px #22c55e99;animation:greenPulse .65s ease-in-out 2}.option.wrong{background:#fee2e2;border-color:#dc2626;box-shadow:0 0 0 3px #ef444455,0 0 22px 7px #ef444499;animation:redPulse .25s ease-in-out 3}@keyframes greenPulse{50%{box-shadow:0 0 0 5px #22c55e66,0 0 30px 12px #22c55ecc}}@keyframes redPulse{25%{transform:translateX(-3px)}75%{transform:translateX(3px)}}
 #feedback{min-height:38px;text-align:center;font-weight:800;margin:12px 0;line-height:1.7}.actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:14px}button{border:0;border-radius:13px;padding:12px 18px;font-size:1rem;font-weight:bold;cursor:pointer}.primary{background:#2563eb;color:#fff}.secondary{background:#e2e8f0;color:#1e293b}.danger{background:#fee2e2;color:#991b1b}button:disabled{opacity:.45;cursor:not-allowed}.hidden{display:none!important}
 #heartGate{text-align:center;border:2px solid #fca5a5;background:#fff7f7}.gateTime{font-size:2rem;font-weight:900;color:#b91c1c}.small{font-size:.9rem}.rankRow{display:flex;justify-content:space-between;align-items:center;gap:10px;background:#f8fafc;padding:10px 12px;border-radius:12px;margin:7px 0}.rankRow .place{font-size:1.2rem;font-weight:900;color:#1d4ed8;min-width:34px}.rankRow .score{font-weight:900;color:#047857}.note{background:#fffbeb;color:#92400e;border-radius:12px;padding:12px;line-height:1.8}
 @media(max-width:520px){.card{padding:17px 13px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.options{grid-template-columns:1fr}.option{min-height:50px}}
@@ -146,6 +146,21 @@ function makeQuestion(stage,slot){
  const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=(x+y)*z-2*z;q="احسب: ("+x+" + "+y+") × "+z+" − "+(2*z)+".";ex="احسب ما داخل القوسين أولاً، ثم الضرب، ثم الطرح.";return done(v,[v+z,v-z,x+y*z-2*z]);
 }
 function normAnswer(value){return String(value).replace(/٫/g,".").replace(/,/g,".").trim();}
+let audioCtx=null;
+function playAnswerSound(correct){
+ try{
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  audioCtx=audioCtx||new Ctx();if(audioCtx.state==="suspended")audioCtx.resume();
+  const now=audioCtx.currentTime,osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+  osc.connect(gain);gain.connect(audioCtx.destination);osc.type=correct?"sine":"sawtooth";
+  if(correct){osc.frequency.setValueAtTime(660,now);osc.frequency.setValueAtTime(880,now+.12);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.16,now+.025);gain.gain.exponentialRampToValueAtTime(.0001,now+.32);osc.start(now);osc.stop(now+.34);}
+  else{osc.frequency.setValueAtTime(190,now);osc.frequency.exponentialRampToValueAtTime(85,now+.24);gain.gain.setValueAtTime(.0001,now);gain.gain.exponentialRampToValueAtTime(.18,now+.02);gain.gain.exponentialRampToValueAtTime(.0001,now+.28);osc.start(now);osc.stop(now+.3);}
+ }catch(e){console.warn("Audio unavailable",e);}
+}
+function speakArabic(text,pitch=1,rate=1){
+ try{if(!("speechSynthesis" in window))return;window.speechSynthesis.cancel();const u=new SpeechSynthesisUtterance(text);u.lang="ar-SA";u.pitch=pitch;u.rate=rate;u.volume=1;const voices=window.speechSynthesis.getVoices();const ar=voices.find(v=>/^ar([-_]|$)/i.test(v.lang));if(ar)u.voice=ar;window.speechSynthesis.speak(u);}catch(e){console.warn("Speech unavailable",e);}
+}
+function speakHeartLoss(){speakArabic("خسرت قلباً! حاول من جديد.",.9,1);setTimeout(()=>speakArabic("مجددا يا بطل",1.35,.92),1150);}
 function render(){
 $("stage").textContent=state.stage;$("score").textContent=state.score;$("questionNo").textContent=(state.slot+1)+" / 4";
 $("player").textContent=profile?profile.name:"ضيف";$("hearts").textContent="❤️".repeat(state.hearts)+"🖤".repeat(5-state.hearts);
@@ -174,8 +189,10 @@ function answer(opt,button){
 if(answerLocked)return;answerLocked=true;
 const buttons=Array.from($("options").querySelectorAll("button"));buttons.forEach(b=>b.disabled=true);
 const good=normAnswer(opt)===normAnswer(current.a);
+playAnswerSound(good);
 if(good){
-button.classList.add("correct");$("feedback").textContent="إجابة صحيحة! +"+current.points+" نقطة. "+current.ex;
+button.classList.add("correct");
+$("feedback").textContent="إجابة صحيحة! +"+current.points+" نقطة.";
 state.score=Math.max(0,state.score+current.points);state.slot++;
 const completedStage=state.slot>=4;
 if(completedStage){state.slot=0;state.stage++;}
@@ -188,13 +205,14 @@ $("nextStageNumber").textContent=state.stage;
 setTimeout(()=>showQuestion(),1000);
 }
 }else{
-button.classList.add("wrong");buttons.forEach(b=>{if(normAnswer(b.textContent)===normAnswer(current.a))b.classList.add("correct");});
+button.classList.add("wrong");
 const lossOrdinal=5-state.hearts+1;state.hearts=Math.max(0,state.hearts-1);
-if(lossOrdinal<=3){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة خاطئة! −8 نقاط، وتعود إلى بداية المرحلة. "+current.ex;}
-else{state.score=Math.max(0,state.score-16);state.stage=Math.max(1,state.stage-2);state.slot=0;$("feedback").textContent="إجابة خاطئة! −16 نقطة، والعودة مرحلتين إلى الوراء. "+current.ex;}
+if(lossOrdinal<=3){state.score=Math.max(0,state.score-8);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و8 نقاط؛ أعد المرحلة من البداية.";}
+else{state.score=Math.max(0,state.score-16);state.stage=Math.max(1,state.stage-2);state.slot=0;$("feedback").textContent="إجابة غير صحيحة. خسرت قلباً و16 نقطة؛ تراجعت مرحلتين.";}
+speakHeartLoss();
 if(state.hearts<5&&!state.heartAt)state.heartAt=Date.now()+REGEN;
 saveState();render();syncScore();
-setTimeout(()=>{if(state.hearts<=0)showGate();else showQuestion();},1500);
+setTimeout(()=>{if(state.hearts<=0)showGate();else showQuestion();},1900);
 }}
 function showGate(){
 $("playArea").classList.add("hidden");$("finish").classList.add("hidden");$("heartGate").classList.remove("hidden");$("resume").disabled=state.hearts<=0;updateGate();render();}
