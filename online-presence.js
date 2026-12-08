@@ -29,6 +29,7 @@ let statsReady = false;
 let heartbeatTimer = null;
 let activePresenceRef = null;
 let activeDuelStop = null;
+let activeDuelLockAt = 0;
 let activeUid = null;
 let lastIdentity = null;
 let currentUser = null;
@@ -422,6 +423,7 @@ async function stopPresence() {
   heartbeatTimer = null;
   if (activeDuelStop) activeDuelStop();
   activeDuelStop = null;
+  activeDuelLockAt = 0;
   const oldRef = activePresenceRef;
   activePresenceRef = null;
   activeUid = null;
@@ -476,6 +478,7 @@ async function startPresence(user) {
   activePresenceRef = presenceRef;
   lastIdentity = identity;
   const heartbeat = async () => {
+    if (!isTeacher && activeDuelLockAt && Date.now() - activeDuelLockAt >= LOCK_WINDOW_MS) identity.busy = false;
     try { await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() }); }
     catch (error) { console.warn("Online presence heartbeat failed:", error); }
   };
@@ -483,6 +486,7 @@ async function startPresence(user) {
   if (!isTeacher) {
     activeDuelStop = onSnapshot(doc(db, "duelActive", user.uid), async lockSnap => {
       const createdAt = lockSnap.exists() ? timestampMs(lockSnap.data().createdAt) : 0;
+      activeDuelLockAt = createdAt;
       identity.busy = !!createdAt && Date.now() - createdAt < LOCK_WINDOW_MS;
       lastIdentity = identity;
       try { await setDoc(presenceRef, { ...identity, lastSeen: serverTimestamp() }); }
