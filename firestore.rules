@@ -108,14 +108,11 @@ service cloud.firestore {
     }
 
 
-    // Public live presence. Each browser tab owns one short-lived presence row.
-    // Names/classes are taken from the authenticated pupil profile; teacher is a separate role.
+    // Public live presence. Names and classes are verified against authenticated profiles.
     match /onlinePresence/{presenceId} {
       allow read: if true;
       allow create, update: if request.auth != null
-        && request.resource.data.keys().hasOnly([
-          'uid', 'role', 'name', 'studentClass', 'lastSeen'
-        ])
+        && request.resource.data.keys().hasOnly(['uid', 'role', 'name', 'studentClass', 'lastSeen'])
         && request.resource.data.uid == request.auth.uid
         && presenceId.matches('^' + request.auth.uid + '__.*
     match /settings/exams { allow read: if true; allow write: if isTeacher(); }
@@ -617,11 +614,184 @@ service cloud.firestore {
 );
     }
 
-    // Public duel counters are read-only to visitors and pupils.
-    // A trusted duel backend/teacher updates these after completed matches.
+    // One active/pending duel lock per pupil. Locks naturally become reusable
+    // 210 seconds after creation (30-second invitation + 180-second match).
+    match /duelActive/{studentUid} {
+      allow read: if isStudent() && request.auth.uid == studentUid;
+      allow create: if isStudent()
+        && request.auth.uid == studentUid
+        && request.resource.data.keys().hasOnly(['uid', 'inviteId', 'createdAt'])
+        && request.resource.data.uid == studentUid
+        && request.resource.data.inviteId is string
+        && request.resource.data.createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId))
+        && (
+          (getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.fromUid == studentUid
+            && getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.status == 'pending')
+          ||
+          (getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.toUid == studentUid
+            && getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.status == 'accepted')
+        );
+      allow update: if isStudent()
+        && request.auth.uid == studentUid
+        && resource.data.createdAt + duration.value(210, 's') <= request.time
+        && request.resource.data.keys().hasOnly(['uid', 'inviteId', 'createdAt'])
+        && request.resource.data.uid == studentUid
+        && request.resource.data.inviteId is string
+        && request.resource.data.createdAt == request.time
+        && existsAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId))
+        && (
+          (getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.fromUid == studentUid
+            && getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.status == 'pending')
+          ||
+          (getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.toUid == studentUid
+            && getAfter(/databases/$(database)/documents/duelInvitations/$(request.resource.data.inviteId)).data.status == 'accepted')
+        );
+      allow delete: if isStudent() && request.auth.uid == studentUid;
+    }
+
+    match /duelInvitations/{inviteId} {
+      allow create: if isStudent()
+        && request.resource.data.keys().hasAll(['fromUid','fromName','fromClass','toUid','toName','toClass','status','createdAt'])
+        && request.resource.data.keys().hasOnly(['fromUid','fromName','fromClass','toUid','toName','toClass','status','createdAt','respondedAt'])
+        && request.resource.data.fromUid == request.auth.uid
+        && request.resource.data.toUid is string
+        && request.resource.data.toUid != request.auth.uid
+        && request.resource.data.fromName == get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.name
+        && request.resource.data.fromClass == get(/databases/$(database)/documents/studentProfiles/$(request.auth.uid)).data.studentClass
+        && request.resource.data.toName == get(/databases/$(database)/documents/studentProfiles/$(request.resource.data.toUid)).data.name
+        && request.resource.data.toClass == get(/databases/$(database)/documents/studentProfiles/$(request.resource.data.toUid)).data.studentClass
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && !('respondedAt' in request.resource.data);
+      allow read: if isStudent()
+        && (resource.data.fromUid == request.auth.uid || resource.data.toUid == request.auth.uid);
+      allow update: if isStudent()
+        && resource.data.status == 'pending'
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','respondedAt'])
+        && request.resource.data.respondedAt == request.time
+        && (
+          (resource.data.toUid == request.auth.uid
+            && request.time <= resource.data.createdAt + duration.value(30, 's')
+            && request.resource.data.status in ['accepted','rejected'])
+          ||
+          (resource.data.fromUid == request.auth.uid
+            && request.time > resource.data.createdAt + duration.value(30, 's')
+            && request.resource.data.status == 'expired')
+        );
+      allow delete: if false;
+    }
+
+    match /duelMatches/{matchId} {
+      allow read: if isStudent()
+        && (resource.data.p1Uid == request.auth.uid || resource.data.p2Uid == request.auth.uid);
+      allow create: if isStudent()
+        && request.resource.data.keys().hasOnly([
+          'inviteId','p1Uid','p1Name','p1Class','p2Uid','p2Name','p2Class',
+          'status','startedAt','p1Score','p2Score','p1ScoreUpdatedAt','p2ScoreUpdatedAt',
+          'winnerUid','completedAt','statsAppliedFor'
+        ])
+        && matchId == request.resource.data.inviteId
+        && existsAfter(/databases/$(database)/documents/duelInvitations/$(matchId))
+        && getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.status == 'accepted'
+        && getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.toUid == request.auth.uid
+        && request.resource.data.p1Uid == getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.fromUid
+        && request.resource.data.p2Uid == request.auth.uid
+        && request.resource.data.p1Name == getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.fromName
+        && request.resource.data.p1Class == getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.fromClass
+        && request.resource.data.p2Name == getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.toName
+        && request.resource.data.p2Class == getAfter(/databases/$(database)/documents/duelInvitations/$(matchId)).data.toClass
+        && exists(/databases/$(database)/documents/duelActive/$(request.resource.data.p1Uid))
+        && get(/databases/$(database)/documents/duelActive/$(request.resource.data.p1Uid)).data.inviteId == matchId
+        && getAfter(/databases/$(database)/documents/duelActive/$(request.auth.uid)).data.inviteId == matchId
+        && request.resource.data.status == 'active'
+        && request.resource.data.startedAt == request.time
+        && request.resource.data.p1Score == 0
+        && request.resource.data.p2Score == 0
+        && request.resource.data.p1ScoreUpdatedAt == request.time
+        && request.resource.data.p2ScoreUpdatedAt == request.time
+        && request.resource.data.winnerUid == null
+        && request.resource.data.completedAt == null
+        && request.resource.data.statsAppliedFor == [];
+      allow update: if isStudent() && (
+        (
+          resource.data.status == 'active'
+          && request.time < resource.data.startedAt + duration.value(180, 's')
+          && request.auth.uid == resource.data.p1Uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['p1Score','p1ScoreUpdatedAt'])
+          && request.resource.data.p1ScoreUpdatedAt == request.time
+          && request.time >= resource.data.p1ScoreUpdatedAt + duration.value(1, 's')
+          && (
+            request.resource.data.p1Score == resource.data.p1Score + 7
+            || request.resource.data.p1Score == resource.data.p1Score + 14
+            || request.resource.data.p1Score == resource.data.p1Score + 21
+            || request.resource.data.p1Score == resource.data.p1Score + 28
+          )
+        )
+        ||
+        (
+          resource.data.status == 'active'
+          && request.time < resource.data.startedAt + duration.value(180, 's')
+          && request.auth.uid == resource.data.p2Uid
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['p2Score','p2ScoreUpdatedAt'])
+          && request.resource.data.p2ScoreUpdatedAt == request.time
+          && request.time >= resource.data.p2ScoreUpdatedAt + duration.value(1, 's')
+          && (
+            request.resource.data.p2Score == resource.data.p2Score + 7
+            || request.resource.data.p2Score == resource.data.p2Score + 14
+            || request.resource.data.p2Score == resource.data.p2Score + 21
+            || request.resource.data.p2Score == resource.data.p2Score + 28
+          )
+        )
+        ||
+        (
+          resource.data.status == 'active'
+          && (request.auth.uid == resource.data.p1Uid || request.auth.uid == resource.data.p2Uid)
+          && request.time >= resource.data.startedAt + duration.value(180, 's')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status','winnerUid','completedAt'])
+          && request.resource.data.status == 'completed'
+          && request.resource.data.winnerUid == (resource.data.p1Score > resource.data.p2Score ? resource.data.p1Uid : (resource.data.p2Score > resource.data.p1Score ? resource.data.p2Uid : null))
+          && request.resource.data.completedAt == request.time
+        )
+        ||
+        (
+          resource.data.status == 'completed'
+          && (request.auth.uid == resource.data.p1Uid || request.auth.uid == resource.data.p2Uid)
+          && !resource.data.statsAppliedFor.hasAny([request.auth.uid])
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['statsAppliedFor'])
+          && request.resource.data.statsAppliedFor.size() == resource.data.statsAppliedFor.size() + 1
+          && request.resource.data.statsAppliedFor.hasAll(resource.data.statsAppliedFor)
+          && request.resource.data.statsAppliedFor.hasAny([request.auth.uid])
+        )
+      );
+      allow delete: if isTeacher();
+    }
+
+    function canApplyDuelStats(studentUid, matchId) {
+      return isStudent()
+        && request.auth.uid == studentUid
+        && existsAfter(/databases/$(database)/documents/duelMatches/$(matchId))
+        && getAfter(/databases/$(database)/documents/duelMatches/$(matchId)).data.status == 'completed'
+        && getAfter(/databases/$(database)/documents/duelMatches/$(matchId)).data.statsAppliedFor.hasAny([studentUid])
+        && (getAfter(/databases/$(database)/documents/duelMatches/$(matchId)).data.p1Uid == studentUid
+          || getAfter(/databases/$(database)/documents/duelMatches/$(matchId)).data.p2Uid == studentUid);
+    }
+
     match /challengeStats/{studentUid} {
       allow read: if true;
-      allow create, update, delete: if isTeacher();
+      allow create: if canApplyDuelStats(studentUid, request.resource.data.lastMatchId)
+        && request.resource.data.keys().hasOnly(['wins','losses','draws','lastMatchId','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.wins == (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == studentUid ? 1 : 0)
+        && request.resource.data.losses == (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == null ? 0 : (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == studentUid ? 0 : 1))
+        && request.resource.data.draws == (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == null ? 1 : 0);
+      allow update: if canApplyDuelStats(studentUid, request.resource.data.lastMatchId)
+        && request.resource.data.keys().hasOnly(['wins','losses','draws','lastMatchId','updatedAt'])
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.wins == resource.data.wins + (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == studentUid ? 1 : 0)
+        && request.resource.data.losses == resource.data.losses + (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == null ? 0 : (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == studentUid ? 0 : 1))
+        && request.resource.data.draws == resource.data.draws + (getAfter(/databases/$(database)/documents/duelMatches/$(request.resource.data.lastMatchId)).data.winnerUid == null ? 1 : 0);
+      allow delete: if isTeacher();
     }
 
     match /settings/quiz { allow read: if true; allow write: if isTeacher(); }
