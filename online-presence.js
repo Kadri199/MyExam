@@ -16,6 +16,7 @@ const listNode = document.getElementById("onlinePlayersList");
 const summaryNode = document.getElementById("onlinePlayersSummary");
 const closeButton = document.getElementById("closeOnlinePlayersModal");
 const inboxNode = document.getElementById("duelInbox");
+const topInboxNode = document.getElementById("duelInboxTop");
 const TEACHER_EMAIL = "afterdark706@gmail.com";
 const ONLINE_WINDOW_MS = 150_000;
 const HEARTBEAT_MS = 60_000;
@@ -169,30 +170,31 @@ function renderList() {
 }
 
 function renderInbox() {
-  if (!inboxNode) return;
+  const targets = [topInboxNode, inboxNode].filter(Boolean);
+  if (!targets.length) return;
   const now = Date.now();
   const valid = incomingInvites.filter(inv => inv.status === "pending"
     && timestampMs(inv.createdAt) > 0
     && now - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS);
-  if (!currentProfile || !valid.length) {
-    inboxNode.innerHTML = "";
-    return;
-  }
-  inboxNode.innerHTML = valid.map(inv => `
+  const markup = !currentProfile || !valid.length ? "" : valid.map(inv => `
     <div class="duel-invite-card">
       <div class="duel-invite-title">⚔️ تحدٍّ جديد من <strong>${escapeHtml(inv.fromName)}</strong></div>
       <div class="duel-invite-sub">${escapeHtml(classLabel(inv.fromClass))} يريد منافستك لمدة 3 دقائق.</div>
       <div class="duel-invite-actions">
-        <button type="button" class="duel-accept-btn" data-accept-invite="${escapeHtml(inv.id)}">قبول</button>
+        <button type="button" class="duel-accept-btn" data-accept-invite="${escapeHtml(inv.id)}">قبول التحدّي</button>
         <button type="button" class="duel-reject-btn" data-reject-invite="${escapeHtml(inv.id)}">رفض</button>
       </div>
     </div>`).join("");
-  inboxNode.querySelectorAll("[data-accept-invite]").forEach(btn => {
-    btn.addEventListener("click", () => respondToInvite(btn.dataset.acceptInvite, true));
-  });
-  inboxNode.querySelectorAll("[data-reject-invite]").forEach(btn => {
-    btn.addEventListener("click", () => respondToInvite(btn.dataset.rejectInvite, false));
-  });
+  for (const target of targets) {
+    target.innerHTML = markup;
+    target.style.display = markup && target === topInboxNode ? "block" : "";
+    target.querySelectorAll("[data-accept-invite]").forEach(btn => {
+      btn.addEventListener("click", () => respondToInvite(btn.dataset.acceptInvite, true));
+    });
+    target.querySelectorAll("[data-reject-invite]").forEach(btn => {
+      btn.addEventListener("click", () => respondToInvite(btn.dataset.rejectInvite, false));
+    });
+  }
 }
 
 function showToast(message) {
@@ -536,7 +538,7 @@ function setupInviteListeners(user) {
     renderList(); renderInbox();
     return;
   }
-  if (!inboxNode) {
+  if (!inboxNode && !topInboxNode) {
     reconcileCompletedDuels(user.uid);
     return;
   }
@@ -546,7 +548,7 @@ function setupInviteListeners(user) {
     const fresh = incomingInvites.find(inv => inv.status === "pending"
       && !previousIds.has(inv.id) && timestampMs(inv.createdAt) > 0
       && Date.now() - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS);
-    if (fresh) openModal();
+    if (fresh) showToast("⚔️ وصلك تحدٍّ جديد! اقبله من الشريط أعلى الصفحة.");
     renderInbox();
   }, error => console.warn("Incoming duel invitations unavailable:", error));
   reconcileCompletedDuels(user.uid);
