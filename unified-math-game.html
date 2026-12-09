@@ -29,7 +29,7 @@ body.duel-mode #hearts,body.duel-mode #heartGate{display:none!important}
 .victory-center{font-size:3.2rem;z-index:2;animation:victoryPop .8s cubic-bezier(.2,1.6,.4,1) both}
 .victory-burst{position:absolute;inset:0;display:grid;place-items:center;font-size:2rem;animation:burstGlow 2.4s ease-out both}
 .flower{position:absolute;font-size:2rem;animation:flowerFly 3.8s cubic-bezier(.12,.65,.22,1) both}
-.flower:nth-child(2){--x:-135px;--y:-65px;animation-delay:.08s}.flower:nth-child(3){--x:130px;--y:-72px;animation-delay:.16s}.flower:nth-child(4){--x:-145px;--y:55px;animation-delay:.24s}.flower:nth-child(5){--x:145px;--y:60px;animation-delay:.32s}.flower:nth-child(6){--x:0px;--y:-105px;animation-delay:.4s}
+.flower:nth-of-type(1){--x:-135px;--y:-65px;animation-delay:.08s}.flower:nth-of-type(2){--x:130px;--y:-72px;animation-delay:.16s}.flower:nth-of-type(3){--x:-145px;--y:55px;animation-delay:.24s}.flower:nth-of-type(4){--x:145px;--y:60px;animation-delay:.32s}.flower:nth-of-type(5){--x:0px;--y:-105px;animation-delay:.4s}
 .heart-core{font-size:5rem;z-index:2;filter:drop-shadow(0 8px 14px #991b1b55);animation:heartBreak 4.8s ease-in-out both}
 .heart-shard{position:absolute;width:36px;height:46px;background:linear-gradient(145deg,#fb7185,#be123c);clip-path:polygon(50% 0,100% 100%,0 72%);opacity:0;animation:shardFall 4.8s cubic-bezier(.16,.55,.24,1) both}
 .heart-shard:nth-child(2){--sx:-22px;--sy:-12px;--rot:-85deg;animation-delay:.5s}.heart-shard:nth-child(3){--sx:25px;--sy:-18px;--rot:95deg;animation-delay:.62s}.heart-shard:nth-child(4){--sx:-65px;--sy:15px;--rot:-125deg;animation-delay:.72s}.heart-shard:nth-child(5){--sx:68px;--sy:18px;--rot:130deg;animation-delay:.82s}.heart-shard:nth-child(6){--sx:-42px;--sy:55px;--rot:-35deg;animation-delay:.92s}.heart-shard:nth-child(7){--sx:42px;--sy:58px;--rot:45deg;animation-delay:1.02s}
@@ -127,6 +127,7 @@ const FORCE_GUEST=new URLSearchParams(location.search).get("mode")==="guest";
 const DUEL_ID=new URLSearchParams(location.search).get("duel");
 const duelMode=!!DUEL_ID;
 if(duelMode)document.body.classList.add("duel-mode");
+if(duelMode){const intro=document.querySelector("main > section.card > .sub");if(intro)intro.textContent="مواجهة مباشرة في الكسور العشرية والهندسة فقط. لا توجد قلوب أو أسئلة ضرب."; }
 let duelReady=false,duelMatchRef=null,duelMatchStop=null,duelMatchData=null;
 let duelEarnedScore=0,duelTimerTicker=null,duelFinalizePending=false,duelStatsDone=false,duelLastScoreWriteAt=0;
 const domains=["الضرب","الكسور العشرية","الهندسة","ضرب الأعداد العشرية"];
