@@ -155,10 +155,10 @@ function makeQuestion(stage,slot){
    if(Math.random()<.28){
      const kind=rnd(3);
      if(kind===0){
-       const a1=12+rnd(38),b1=3+rnd(12),c1=2+rnd(8),ans=a1+b1*c1;
-       q="احسب ذهنياً مع احترام أولوية العمليات: "+a1+" + "+b1+" × "+c1+" = ؟";
-       ex="ننجز الضرب أولاً، ثم نضيف العدد الآخر.";
-       return done(ans,[a1+b1*c1+2,a1+b1*c1-c1,(a1+b1)*c1]);
+       const a1=18+rnd(42),b1=12+rnd(28),ans=a1+b1;
+       q="اجمع بسرعة: "+a1+" + "+b1+" = ؟";
+       ex="نجمع العددين مباشرة، ويمكن تفكيك أحدهما إلى عشرات ووحدات."
+       return done(ans,[ans+2,ans-2,ans+10]);
      }
      if(kind===1){
        const x1=15+rnd(85),y1=10+rnd(75),sum=x1+y1;
@@ -166,10 +166,10 @@ function makeQuestion(stage,slot){
        ex="نبحث عن العدد الناقص بطرح العدد المعلوم من المجموع.";
        return done(y1,[x1,sum,sum-y1+1]);
      }
-     const x1=2+rnd(9),factor=2+rnd(9),product=x1*factor;
-     q="اكتشف العدد المخفي: "+x1+" × ؟ = "+product;
-     ex="نستعمل العملية العكسية: نقسم حاصل الضرب على العامل المعلوم.";
-     return done(factor,[x1,product,product-x1]);
+     const x1=15+rnd(35),y1=12+rnd(28),sum=x1+y1;
+     q="أكمل العدد الناقص: "+x1+" + ؟ = "+sum;
+     ex="نبحث عن العدد الذي نضيفه إلى العدد الأول لنحصل على المجموع."
+     return done(y1,[x1,sum,sum+1]);
    }
    let x,y;
    if(s<3){x=12+rnd(38);y=13+rnd(37);}
@@ -198,7 +198,7 @@ function makeQuestion(stage,slot){
      let num=1+rnd(Math.min(9000,den*9)-1);if(num%den===0)num++;
      const raw=String(num)+"/"+String(den),value=num/den,decimal=String(Number(value.toFixed(digits))).replace(".",",");
      q="اكتب الكسر العشري "+raw+" على شكل عدد عشري باستعمال الفاصلة.";
-     ex="نقسم البسط على 10 أو 100 أو 1000... حسب المقام، ثم نضع الفاصلة في الموضع المناسب.";
+     ex="نحدد منزلة رقم البسط بالنسبة إلى المقام العشري، ثم نكتب العدد بالفاصلة."
      const wrong=[String(Number((value+1).toFixed(digits))).replace(".",","),String(Number((value+2).toFixed(digits))).replace(".",","),String(Number((value/10).toFixed(digits))).replace(".",",")];
      return done(decimal,wrong);
    }
@@ -287,13 +287,13 @@ function makeQuestion(stage,slot){
    }
    const base=4+2*rnd(9),height=2+2*rnd(8),area=base*height/2;
    q="مثلث ABC قائم في A. طول AB = "+base+" سم وطول AC = "+height+" سم. احسب مساحته.";
-   ex="مساحة المثلث القائم = (طول الضلع الأول × طول الضلع الثاني) ÷ 2. نكتب الوحدة سم².";
+   ex="نضرب طولي الضلعين القائمين، ثم نأخذ نصف الناتج. نكتب الوحدة سم²."
    return done(String(area),[String(area*2),String(base+height),String(area+2)]);
  }
  const kind=rnd(7);
- if(kind===0){const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=(x+y)*z-2*z;q="احسب: ("+x+" + "+y+") × "+z+" − "+(2*z)+".";ex="احسب ما داخل القوسين أولاً، ثم الضرب، ثم الطرح.";return done(v,[v+z,v-z,x+y*z-2*z]);}
- if(kind===1){const x=5+rnd(20),y=x+3+rnd(12);q="مجموع عددين "+(x+y)+" والفرق بينهما "+(y-x)+". ما العدد الأكبر؟";ex="العدد الأكبر = (المجموع + الفرق) ÷ 2.";return done(y,[x,x+y,y+2]);}
- if(kind===2){const boxes=3+rnd(5),each=4+rnd(12),total=boxes*each;q="لدينا "+total+" قطعة حلوى نوزعها بالتساوي على "+boxes+" أطفال. كم قطعة يأخذ كل طفل؟";ex="نقسم العدد الكلي على عدد الأطفال.";return done(each,[each+1,boxes,total-boxes]);}
+ if(kind===0){const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=x*z;q="ثمن "+z+" علب، في كل علبة "+x+" قطعة. كم قطعة لدينا؟";ex="نحسب ثمن كل مجموعة بالضرب، ثم نطرح المبلغ المدفوع.";return done(v,[v+z,v-z,v+2*z]);}
+ if(kind===1){const x=5+rnd(20),y=x+3+rnd(12);q="جمع تلميذ "+x+" نقطة في المرحلة الأولى و"+y+" نقطة في الثانية. كم نقطة جمع؟";ex="نستعمل سؤالاً مباشراً عن جمع العددين دون البحث عن عددين مجهولين."return done(x+y,[x+y+2,x+y-2,x+y+10]);}
+ if(kind===2){const boxes=3+rnd(5),each=4+rnd(12),total=boxes*each;q="في كل علبة "+each+" قطعة حلوى. كم قطعة في "+boxes+" علب؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة."return done(total,[total+boxes,total-each,boxes+each]);}
  if(kind===3){
    const items=2+rnd(3),prices=Array.from({length:items},()=>5+rnd(46)),qty=prices.map(()=>1+rnd(3)),paid=prices.reduce((a,p,i)=>a+p*qty[i],0)+10+rnd(90);
    const desc=prices.map((p,i)=>qty[i]+" × "+p+" دج").join("، ");
@@ -325,7 +325,7 @@ function makeQuestion(stage,slot){
    ex="نضرب العددين كأنهما عددان صحيحان، ثم نضع الفاصلة في الناتج حسب مجموع المنازل العشرية في العاملين.";
    return done(f(product),[f(product+near),f(Math.max(0,product-near)),f(product+near*10)]);
   }
- const x=4+rnd(12),y=2+rnd(10),total=3*x+2*y;q="ثمن 3 دفاتر وقلمين هو "+total+" دج. ثمن القلم "+y+" دج. ما ثمن الدفتر؟";ex="نطرح ثمن القلمين من المجموع ثم نقسم على 3.";return done(x,[x+1,x-1,3*x]);
+ const x=4+rnd(12),y=2+rnd(10),total=3*x+2*y;q="اشترى تلميذ 3 دفاتر و2 قلم. ثمن الدفتر "+x+" دج وثمن القلم "+y+" دج. ما ثمن المشتريات كلها؟";ex="نحسب ثمن الدفاتر وثمن الأقلام بالضرب، ثم نجمع الثمنين."return done(total,[total+x,total-y,3*x+y]);
 
 }
 function normAnswer(value){return String(value).replace(/٫/g,".").replace(/,/g,".").trim();}
