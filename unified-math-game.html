@@ -172,17 +172,17 @@ function makeQuestion(stage,slot){
      return done(y1,[x1,sum,sum+1]);
    }
    let x,y;
-   if(s<3){x=12+rnd(38);y=13+rnd(37);}
-   else if(s<6){x=105+rnd(395);y=21+rnd(79);}
-   else if(s<10){x=1005+rnd(8995);y=101+rnd(899);}
-   else{x=10005+rnd(89995);y=1001+rnd(8999);}
-   if(s>=2&&Math.random()<Math.min(.85,.25+s*.04)){
-     const p=s<5?1:s<10?2:3,k=10**p;
-     x=Number((Math.floor((12+rnd(800))*k/10)/k).toFixed(p));
-     y=Number((Math.floor((11+rnd(700))*k/10)/k).toFixed(p));
+   if(s<3){x=24+rnd(76);y=2+rnd(8);}
+   else if(s<6){x=125+rnd(875);y=2+rnd(8);}
+   else if(s<10){x=1205+rnd(8795);y=2+rnd(8);}
+   else{x=12005+rnd(87995);y=2+rnd(8);}
+   if(Math.random()<.38){
+     const factors=[0.8,0.5,0.2,0.05,0.005,0.0006];
+     y=pick(factors);
+     x=s<3?20+rnd(81):s<6?120+rnd(881):s<10?1200+rnd(8801):12000+rnd(88001);
    }
    const v=Number((x*y).toFixed(4)),step=s<3?1:s<6?10:s<10?100:1000;
-   q=fmt(x)+" × "+fmt(y)+" = ؟";ex="احسب حاصل الضرب بدقة، وانتبه إلى المنازل العشرية.";
+   q=fmt(x)+" × "+fmt(y)+" = ؟";ex=y<1?"انتبه إلى عدد الأرقام بعد الفاصلة في العامل العشري، ثم حدّد موضع الفاصلة في الناتج.":"أحد العاملين رقم واحد؛ اضرب العدد الكبير فيه مباشرة.";
    return done(f(v),[f(v+step),f(Math.max(0,v-step)),f(v+step*2)]);
  }
  if(slot===1){
@@ -285,15 +285,15 @@ function makeQuestion(stage,slot){
    if(kind===8){
      const n=5+rnd(12);q="النقطة M تنتمي إلى القطعة [AB]، و AM = "+n+" سم و MB = "+(n+3)+" سم. ما طول AB؟";ex="بما أن M تنتمي إلى القطعة [AB] بين طرفيها، فإن AB = AM + MB.";return done((2*n+3)+" سم",[Math.abs(3)+" سم",(n+3)+" سم",(2*n)+" سم"]);
    }
-   const base=4+2*rnd(9),height=2+2*rnd(8),area=base*height/2;
+   const base=4+2*rnd(9),height=2*(1+rnd(4)),area=base*height/2;
    q="مثلث ABC قائم في A. طول AB = "+base+" سم وطول AC = "+height+" سم. احسب مساحته.";
    ex="نضرب طولي الضلعين القائمين، ثم نأخذ نصف الناتج. نكتب الوحدة سم².";
    return done(String(area),[String(area*2),String(base+height),String(area+2)]);
  }
  const kind=rnd(7);
- if(kind===0){const x=4+rnd(12),z=2+rnd(8),v=x*z;q="في كل علبة "+x+" قطعة. كم قطعة في "+z+" علب متماثلة؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة.";return done(v,[v+z,v-x,z+x]);}
+ if(kind===0){const x=24+rnd(76),z=2+rnd(8),v=x*z;q="في كل علبة "+x+" قطعة. كم قطعة في "+z+" علب متماثلة؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة.";return done(v,[v+z,v-x,z+x]);}
  if(kind===1){const x=5+rnd(20),y=x+3+rnd(12);q="جمع تلميذ "+x+" نقطة في المرحلة الأولى و"+y+" نقطة في الثانية. كم نقطة جمع؟";ex="نجمع نقطتي المرحلة الأولى والمرحلة الثانية." ;return done(x+y,[x+y+2,x+y-2,x+y+10]);}
- if(kind===2){const boxes=3+rnd(5),each=4+rnd(12),total=boxes*each;q="في كل علبة "+each+" قطعة حلوى. كم قطعة في "+boxes+" علب؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة.";return done(total,[total+boxes,total-each,boxes+each]);}
+ if(kind===2){const boxes=3+rnd(7),each=15+rnd(85),total=boxes*each;q="في كل علبة "+each+" قطعة حلوى. كم قطعة في "+boxes+" علب؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة.";return done(total,[total+boxes,total-each,boxes+each]);}
  if(kind===3){
    const items=2+rnd(3),prices=Array.from({length:items},()=>5+rnd(46)),qty=prices.map(()=>1+rnd(3)),paid=prices.reduce((a,p,i)=>a+p*qty[i],0)+10+rnd(90);
    const desc=prices.map((p,i)=>qty[i]+" × "+p+" دج").join("، ");
@@ -315,14 +315,13 @@ function makeQuestion(stage,slot){
    return done(rest+" دج",[(qty1*p1+qty2*p2+p3)+" دج",(paid+rest)+" دج",Math.max(0,rest-p1)+" دج"]);
  }
  if(slot===3){
-   const digits=Math.min(4,1+Math.floor((s-1)/2));
-   const scale=10**digits;
-   const x=Number((1+rnd(90)/scale).toFixed(digits));
-   const y=Number((1+rnd(90)/scale).toFixed(digits));
+   const x=125+rnd(875);
+   const factors=[0.8,0.5,0.2,0.05,0.005,0.0006];
+   const y=pick(factors);
    const product=Number((x*y).toFixed(4));
-   const near=digits===1?0.1:digits===2?0.01:0.001;
-   q="السؤال الأخير — احسب حاصل ضرب العددين العشريين: "+fmt(x)+" × "+fmt(y)+" = ؟";
-   ex="نضرب العددين كأنهما عددان صحيحان، ثم نضع الفاصلة في الناتج حسب مجموع المنازل العشرية في العاملين.";
+   const near=y<=0.001?0.0001:0.01;
+   q="السؤال الأخير — احسب: "+fmt(x)+" × "+fmt(y)+" = ؟";
+   ex="ركّز على العامل العشري: عدد أرقامه بعد الفاصلة يساعدك على تحديد موضع الفاصلة في الناتج.";
    return done(f(product),[f(product+near),f(Math.max(0,product-near)),f(product+near*10)]);
   }
  const x=4+rnd(12),y=2+rnd(10),total=3*x+2*y;q="اشترى تلميذ 3 دفاتر و2 قلم. ثمن الدفتر "+x+" دج وثمن القلم "+y+" دج. ما ثمن المشتريات كلها؟";ex="نحسب ثمن الدفاتر وثمن الأقلام بالضرب، ثم نجمع الثمنين.";return done(total,[total+x,total-y,3*x+y]);
