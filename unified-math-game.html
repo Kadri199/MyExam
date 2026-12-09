@@ -293,7 +293,7 @@ function makeQuestion(stage,slot){
  const kind=rnd(7);
  if(kind===0){const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=(x+y)*z-2*z;q="احسب: ("+x+" + "+y+") × "+z+" − "+(2*z)+".";ex="احسب ما داخل القوسين أولاً، ثم الضرب، ثم الطرح.";return done(v,[v+z,v-z,x+y*z-2*z]);}
  if(kind===1){const x=5+rnd(20),y=x+3+rnd(12);q="مجموع عددين "+(x+y)+" والفرق بينهما "+(y-x)+". ما العدد الأكبر؟";ex="العدد الأكبر = (المجموع + الفرق) ÷ 2.";return done(y,[x,x+y,y+2]);}
- if(kind===2){const n=5+rnd(12),v=n*(n+1)/2;q="احسب مجموع الأعداد من 1 إلى "+n+".";ex="يمكن استعمال العلاقة n(n+1) ÷ 2.";return done(v,[n*n,v+n,n*(n-1)/2]);}
+ if(kind===2){const boxes=3+rnd(5),each=4+rnd(12),total=boxes*each;q="لدينا "+total+" قطعة حلوى نوزعها بالتساوي على "+boxes+" أطفال. كم قطعة يأخذ كل طفل؟";ex="نقسم العدد الكلي على عدد الأطفال.";return done(each,[each+1,boxes,total-boxes]);}
  if(kind===3){
    const items=2+rnd(3),prices=Array.from({length:items},()=>5+rnd(46)),qty=prices.map(()=>1+rnd(3)),paid=prices.reduce((a,p,i)=>a+p*qty[i],0)+10+rnd(90);
    const desc=prices.map((p,i)=>qty[i]+" × "+p+" دج").join("، ");
