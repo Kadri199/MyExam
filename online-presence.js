@@ -633,7 +633,9 @@ style.textContent = `
   #onlinePlayersModal .online-empty { text-align:center;padding:16px;color:#94a3b8;font-size:13px; }
   #onlinePlayersModal .online-login-hint { text-align:center;color:#64748b;font-size:11px;margin:10px 0 0; }
   #onlinePlayersModal .duel-challenge-btn,#onlinePlayersModal .duel-accept-btn { background:#2563eb;color:#fff;border:0;border-radius:9px;padding:7px 10px;font-size:11px;font-weight:900;white-space:nowrap; }
+  #onlinePlayersModal .duel-challenge-btn { display:block;flex:0 0 auto;width:max-content;max-width:100%;margin:2px auto 0; }
   #onlinePlayersModal .duel-challenge-btn:disabled { opacity:.45; }
+  #onlinePlayersModal .online-person-meta { flex-wrap:wrap;justify-content:center;row-gap:5px; }
   #onlinePlayersModal .duel-invite-card { background:#eff6ff;border:1px solid #93c5fd;border-radius:13px;padding:12px;margin:8px 0; }
   #onlinePlayersModal .duel-invite-title { color:#173b67;font-weight:800;font-size:13px; }
   #onlinePlayersModal .duel-invite-sub { color:#64748b;font-size:11px;margin-top:5px; }
@@ -641,8 +643,9 @@ style.textContent = `
   #onlinePlayersModal .duel-accept-btn { background:#16a34a;flex:1; }
   #onlinePlayersModal .duel-reject-btn { background:#fee2e2;color:#991b1b;border:0;border-radius:9px;padding:7px 10px;font-size:11px;font-weight:900;flex:1; }
   @media(max-width:520px) {
-    #onlinePlayersModal .online-person { align-items:flex-start; }
-    #onlinePlayersModal .online-person-meta { flex-direction:column;align-items:flex-end;gap:5px; }
+    #onlinePlayersModal .online-person { align-items:center;gap:7px; }
+    #onlinePlayersModal .online-person-meta { flex-direction:row;align-items:center;gap:5px; }
+    #onlinePlayersModal .duel-challenge-btn { flex-basis:100%; }
   }
 `;
 document.head.appendChild(style);
