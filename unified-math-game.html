@@ -130,7 +130,7 @@ if(duelMode)document.body.classList.add("duel-mode");
 if(duelMode){const intro=document.querySelector("main > section.card > .sub");if(intro)intro.textContent="مواجهة مباشرة في الكسور العشرية والهندسة فقط. لا توجد قلوب أو أسئلة ضرب."; }
 let duelReady=false,duelMatchRef=null,duelMatchStop=null,duelMatchData=null;
 let duelEarnedScore=0,duelTimerTicker=null,duelFinalizePending=false,duelStatsDone=false,duelLastScoreWriteAt=0;
-const domains=["الضرب","الكسور العشرية","الهندسة","ضرب الأعداد العشرية"];
+const domains=["الحساب والأعداد الطبيعية والعشرية","الأعداد والكتابات الكسرية","الهندسة","المسائل والمساحات"];
 let state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
 let current=null,profile=null,answerLocked=false,authUid=null,rankStop=null,regenTicker=null;
 function readState(){if(duelMode||FORCE_GUEST){state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};return;}try{const raw=JSON.parse(localStorage.getItem(STORE)||"null");if(raw&&typeof raw==="object"){state={...state,...raw};}}catch(e){}state.stage=Math.max(1,Math.floor(Number(state.stage)||1));state.slot=Math.max(0,Math.min(3,Math.floor(Number(state.slot)||0)));state.score=Math.max(0,Math.floor(Number(state.score)||0));state.hearts=Math.max(0,Math.min(3,Math.floor(Number(state.hearts)||0)));state.heartAt=Number(state.heartAt)||0;}
@@ -574,7 +574,6 @@ if(duelMode&&state.slot!==1&&state.slot!==2)state.slot=1;
 answerLocked=false;current=makeQuestion(state.stage,state.slot);
 $("domain").textContent=duelMode?"الفئة: "+current.domain:"الفئة "+(state.slot+1)+": "+current.domain;
 $("question").innerHTML=current.q;
-const isMultiplication=state.slot===0||state.slot===3||/×|نضرب|حاصل ضرب|الضرب/.test(current.q+" "+current.ex);
 $("calcNotice").classList.remove("hidden");
 $("feedback").textContent="";
 $("options").innerHTML="";
