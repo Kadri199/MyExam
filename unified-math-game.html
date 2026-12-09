@@ -157,7 +157,7 @@ function makeQuestion(stage,slot){
      if(kind===0){
        const a1=18+rnd(42),b1=12+rnd(28),ans=a1+b1;
        q="اجمع بسرعة: "+a1+" + "+b1+" = ؟";
-       ex="نجمع العددين مباشرة، ويمكن تفكيك أحدهما إلى عشرات ووحدات."
+       ex="نجمع العددين مباشرة، ويمكن تفكيك أحدهما إلى عشرات ووحدات.";
        return done(ans,[ans+2,ans-2,ans+10]);
      }
      if(kind===1){
@@ -168,7 +168,7 @@ function makeQuestion(stage,slot){
      }
      const x1=15+rnd(35),y1=12+rnd(28),sum=x1+y1;
      q="أكمل العدد الناقص: "+x1+" + ؟ = "+sum;
-     ex="نبحث عن العدد الذي نضيفه إلى العدد الأول لنحصل على المجموع."
+     ex="نبحث عن العدد الذي نضيفه إلى العدد الأول لنحصل على المجموع.";
      return done(y1,[x1,sum,sum+1]);
    }
    let x,y;
@@ -287,13 +287,13 @@ function makeQuestion(stage,slot){
    }
    const base=4+2*rnd(9),height=2+2*rnd(8),area=base*height/2;
    q="مثلث ABC قائم في A. طول AB = "+base+" سم وطول AC = "+height+" سم. احسب مساحته.";
-   ex="نضرب طولي الضلعين القائمين، ثم نأخذ نصف الناتج. نكتب الوحدة سم²."
+   ex="نضرب طولي الضلعين القائمين، ثم نأخذ نصف الناتج. نكتب الوحدة سم².";
    return done(String(area),[String(area*2),String(base+height),String(area+2)]);
  }
  const kind=rnd(7);
- if(kind===0){const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=x*z;q="ثمن "+z+" علب، في كل علبة "+x+" قطعة. كم قطعة لدينا؟";ex="نحسب ثمن كل مجموعة بالضرب، ثم نطرح المبلغ المدفوع.";return done(v,[v+z,v-z,v+2*z]);}
- if(kind===1){const x=5+rnd(20),y=x+3+rnd(12);q="جمع تلميذ "+x+" نقطة في المرحلة الأولى و"+y+" نقطة في الثانية. كم نقطة جمع؟";ex="نستعمل سؤالاً مباشراً عن جمع العددين دون البحث عن عددين مجهولين."return done(x+y,[x+y+2,x+y-2,x+y+10]);}
- if(kind===2){const boxes=3+rnd(5),each=4+rnd(12),total=boxes*each;q="في كل علبة "+each+" قطعة حلوى. كم قطعة في "+boxes+" علب؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة."return done(total,[total+boxes,total-each,boxes+each]);}
+ if(kind===0){const x=4+rnd(12),z=2+rnd(8),v=x*z;q="في كل علبة "+x+" قطعة. كم قطعة في "+z+" علب متماثلة؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة.";return done(v,[v+z,v-x,z+x]);}
+ if(kind===1){const x=5+rnd(20),y=x+3+rnd(12);q="جمع تلميذ "+x+" نقطة في المرحلة الأولى و"+y+" نقطة في الثانية. كم نقطة جمع؟";ex="نجمع نقطتي المرحلة الأولى والمرحلة الثانية." ;return done(x+y,[x+y+2,x+y-2,x+y+10]);}
+ if(kind===2){const boxes=3+rnd(5),each=4+rnd(12),total=boxes*each;q="في كل علبة "+each+" قطعة حلوى. كم قطعة في "+boxes+" علب؟";ex="نضرب عدد العلب في عدد القطع داخل كل علبة.";return done(total,[total+boxes,total-each,boxes+each]);}
  if(kind===3){
    const items=2+rnd(3),prices=Array.from({length:items},()=>5+rnd(46)),qty=prices.map(()=>1+rnd(3)),paid=prices.reduce((a,p,i)=>a+p*qty[i],0)+10+rnd(90);
    const desc=prices.map((p,i)=>qty[i]+" × "+p+" دج").join("، ");
@@ -325,7 +325,7 @@ function makeQuestion(stage,slot){
    ex="نضرب العددين كأنهما عددان صحيحان، ثم نضع الفاصلة في الناتج حسب مجموع المنازل العشرية في العاملين.";
    return done(f(product),[f(product+near),f(Math.max(0,product-near)),f(product+near*10)]);
   }
- const x=4+rnd(12),y=2+rnd(10),total=3*x+2*y;q="اشترى تلميذ 3 دفاتر و2 قلم. ثمن الدفتر "+x+" دج وثمن القلم "+y+" دج. ما ثمن المشتريات كلها؟";ex="نحسب ثمن الدفاتر وثمن الأقلام بالضرب، ثم نجمع الثمنين."return done(total,[total+x,total-y,3*x+y]);
+ const x=4+rnd(12),y=2+rnd(10),total=3*x+2*y;q="اشترى تلميذ 3 دفاتر و2 قلم. ثمن الدفتر "+x+" دج وثمن القلم "+y+" دج. ما ثمن المشتريات كلها؟";ex="نحسب ثمن الدفاتر وثمن الأقلام بالضرب، ثم نجمع الثمنين.";return done(total,[total+x,total-y,3*x+y]);
 
 }
 function normAnswer(value){return String(value).replace(/٫/g,".").replace(/,/g,".").trim();}
