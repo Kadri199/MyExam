@@ -128,7 +128,7 @@ const DUEL_ID=new URLSearchParams(location.search).get("duel");
 const duelMode=!!DUEL_ID;
 if(duelMode)document.body.classList.add("duel-mode");
 if(duelMode){const intro=document.querySelector("main > section.card > .sub");if(intro)intro.textContent="مواجهة مباشرة في الكسور العشرية والهندسة فقط. لا توجد قلوب أو أسئلة ضرب."; }
-let duelReady=false,duelMatchRef=null,duelMatchStop=null,duelMatchData=null;
+let duelReady=false,duelMatchRef=null,duelMatchStop=null,duelMatchData=null,duelResultSoundPlayed=false;
 let duelEarnedScore=0,duelTimerTicker=null,duelFinalizePending=false,duelStatsDone=false,duelLastScoreWriteAt=0;
 const domains=["الحساب والأعداد الطبيعية والعشرية","الأعداد والكتابات الكسرية","الهندسة","المسائل والمساحات"];
 let state={stage:1,slot:0,score:0,hearts:3,heartAt:0,started:true};
@@ -343,6 +343,27 @@ function speakArabic(text,pitch=1,rate=1){
  try{if(!("speechSynthesis" in window))return;const u=new SpeechSynthesisUtterance(text);u.lang="ar-SA";u.pitch=pitch;u.rate=rate;u.volume=1;const voices=window.speechSynthesis.getVoices();const ar=voices.find(v=>/^ar([-_]|$)/i.test(v.lang));if(ar)u.voice=ar;window.speechSynthesis.speak(u);}catch(e){console.warn("Speech unavailable",e);}
 }
 function speakHeartLoss(){try{window.speechSynthesis?.cancel();}catch(e){}speakArabic("خسرت قلباً! حاول من جديد.",.9,1);setTimeout(()=>speakArabic("مجددا يا بطل",1.35,.92),1450);}
+function playDuelOutcomeSound(won){
+ try{
+  const Ctx=window.AudioContext||window.webkitAudioContext;if(!Ctx)return;
+  audioCtx=audioCtx||new Ctx();
+  if(audioCtx.state==="suspended")audioCtx.resume();
+  const notes=won?[523.25,659.25,783.99,1046.5]:[392,311.13,233.08,174.61];
+  const start=audioCtx.currentTime+0.04;
+  notes.forEach((frequency,index)=>{
+   const at=start+index*(won?0.17:0.23),duration=won?0.22:0.29;
+   const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();
+   osc.type=won?"triangle":"sawtooth";
+   osc.frequency.setValueAtTime(frequency,at);
+   if(won)osc.frequency.linearRampToValueAtTime(frequency*1.025,at+duration);
+   gain.gain.setValueAtTime(0.0001,at);
+   gain.gain.exponentialRampToValueAtTime(won?0.13:0.105,at+0.025);
+   gain.gain.exponentialRampToValueAtTime(0.0001,at+duration);
+   osc.connect(gain);gain.connect(audioCtx.destination);
+   osc.start(at);osc.stop(at+duration+0.02);
+  });
+ }catch(error){console.warn("Duel result audio unavailable:",error);}
+}
 const RANKS=[
  {min:0,max:400,name:"مبتدئ"},
  {min:401,max:900,name:"مجتهد"},
@@ -465,6 +486,7 @@ function showDuelResult(match){
   const opponent=first?match.p2Name:match.p1Name;
   const winner=match.winnerUid===authUid;
   const draw=match.winnerUid==null;
+  if(!duelResultSoundPlayed&&!draw){duelResultSoundPlayed=true;playDuelOutcomeSound(winner);}
   const headline=draw?"🤝 تعادل!":winner?"🏆 فزت بالمواجهة!":"المواجهة انتهت — حظاً أوفر!";
   $("finishText").textContent=headline+" نتيجتك "+myScore+" مقابل "+opponentScore+" أمام "+opponent+".";
   $("duelResult").classList.remove("hidden");
