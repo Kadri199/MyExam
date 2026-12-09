@@ -150,11 +150,11 @@ function renderList() {
           </div>
         </div>
         <div class="online-person-meta">
+          ${challengeButton}
           <span class="online-record" title="الفوز / الخسارة">
             <b class="online-wins">${wins}</b><span>/</span><b class="online-losses">${losses}</b>
           </span>
           <span class="online-status"><i class="online-dot"></i> ${pupil.activity === "game" ? "يلعب الآن" : pupil.busy ? "في تحدٍّ" : "متصل"}</span>
-          ${challengeButton}
         </div>
       </div>`;
   }).join("") : '<p class="online-empty">لا يوجد تلاميذ متصلون حالياً.</p>';
