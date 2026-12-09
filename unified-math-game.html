@@ -152,6 +152,25 @@ function makeQuestion(stage,slot){
  };
  const f=n=>fmt(Number(n.toFixed(4)));
  if(slot===0){
+   if(Math.random()<.28){
+     const kind=rnd(3);
+     if(kind===0){
+       const a1=12+rnd(38),b1=3+rnd(12),c1=2+rnd(8),ans=a1+b1*c1;
+       q="احسب ذهنياً مع احترام أولوية العمليات: "+a1+" + "+b1+" × "+c1+" = ؟";
+       ex="ننجز الضرب أولاً، ثم نضيف العدد الآخر.";
+       return done(ans,[a1+b1*c1+2,a1+b1*c1-c1,(a1+b1)*c1]);
+     }
+     if(kind===1){
+       const x1=15+rnd(85),y1=10+rnd(75),sum=x1+y1;
+       q="أكمل العدد الناقص: "+x1+" + ؟ = "+sum;
+       ex="نبحث عن العدد الناقص بطرح العدد المعلوم من المجموع.";
+       return done(y1,[x1,sum,sum-y1+1]);
+     }
+     const x1=2+rnd(9),factor=2+rnd(9),product=x1*factor;
+     q="اكتشف العدد المخفي: "+x1+" × ؟ = "+product;
+     ex="نستعمل العملية العكسية: نقسم حاصل الضرب على العامل المعلوم.";
+     return done(factor,[x1,product,product-x1]);
+   }
    let x,y;
    if(s<3){x=12+rnd(38);y=13+rnd(37);}
    else if(s<6){x=105+rnd(395);y=21+rnd(79);}
@@ -167,6 +186,13 @@ function makeQuestion(stage,slot){
    return done(f(v),[f(v+step),f(Math.max(0,v-step)),f(v+step*2)]);
  }
  if(slot===1){
+   if(Math.random()<.22){
+     const a1=1+rnd(9),b1=10+rnd(90),value=Number((a1+b1/100).toFixed(2));
+     const alternatives=[value+0.01,Math.max(0,value-0.1),value*10];
+     q="ما العدد الذي يمثّل: "+a1+" وحدة و"+b1+" جزءاً من مئة؟";
+     ex="نكتب الجزء الصحيح ثم نضع رقم الأعشار ورقم الأجزاء من مئة في موضعيهما.";
+     return done(String(value.toFixed(2)).replace(".", "٫"),alternatives.map(v=>String(Number(v.toFixed(2))).replace(".", "٫")));
+   }
    if(Math.random()<.22){
      const digits=Math.min(4,1+Math.floor(s/3)),den=10**digits;
      let num=1+rnd(Math.min(9000,den*9)-1);if(num%den===0)num++;
@@ -259,7 +285,10 @@ function makeQuestion(stage,slot){
    if(kind===8){
      const n=5+rnd(12);q="النقطة M تنتمي إلى القطعة [AB]، و AM = "+n+" سم و MB = "+(n+3)+" سم. ما طول AB؟";ex="بما أن M تنتمي إلى القطعة [AB] بين طرفيها، فإن AB = AM + MB.";return done((2*n+3)+" سم",[Math.abs(3)+" سم",(n+3)+" سم",(2*n)+" سم"]);
    }
-   const n=4+rnd(10);q="أي عبارة صحيحة عن الدائرة التي مركزها O ونصف قطرها "+n+" سم؟";ex="كل نقطة من الدائرة تبعد عن المركز مسافة تساوي نصف القطر.";return done("كل نقاطها تبعد "+n+" سم عن O",["قطرها "+n+" سم","كل نقاطها تبعد "+(n+2)+" سم عن O","مركزها يقع على محيطها"]);
+   const base=4+2*rnd(9),height=2+2*rnd(8),area=base*height/2;
+   q="مثلث ABC قائم في A. طول AB = "+base+" سم وطول AC = "+height+" سم. احسب مساحته.";
+   ex="مساحة المثلث القائم = (طول الضلع الأول × طول الضلع الثاني) ÷ 2. نكتب الوحدة سم².";
+   return done(String(area),[String(area*2),String(base+height),String(area+2)]);
  }
  const kind=rnd(7);
  if(kind===0){const x=4+rnd(12),y=3+rnd(9),z=2+rnd(8),v=(x+y)*z-2*z;q="احسب: ("+x+" + "+y+") × "+z+" − "+(2*z)+".";ex="احسب ما داخل القوسين أولاً، ثم الضرب، ثم الطرح.";return done(v,[v+z,v-z,x+y*z-2*z]);}
