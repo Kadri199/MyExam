@@ -377,6 +377,42 @@ async function main() {
           pushLastSentAt: admin.firestore.FieldValue.serverTimestamp()
         });
       }
+    } else if (eventType === "challenge_invitation_sent") {
+      if (!uid || typeof eventData.invitationId !== "string") {
+        throw new Error("Missing sender UID or challenge invitation ID.");
+      }
+      const invitationRef = db.collection("duelInvitations").doc(eventData.invitationId);
+      const invitationSnap = await invitationRef.get();
+      if (!invitationSnap.exists) throw new Error("Challenge invitation was not found.");
+      const invitation = invitationSnap.data();
+      if (invitation.fromUid !== uid || invitation.status !== "pending") {
+        throw new Error("Challenge invitation is not pending or sender does not match.");
+      }
+      const createdAt = invitation.createdAt?.toMillis?.() ?? 0;
+      if (!createdAt || Date.now() - createdAt > 30 * 1000 || createdAt > Date.now() + 5000) {
+        throw new Error("Challenge invitation has expired.");
+      }
+      if (invitation.pushSentAt) {
+        console.log("Challenge push already sent; skipping:", eventData.invitationId);
+        return;
+      }
+      const targetUid = invitation.toUid;
+      const targetDevices = (await getDevices("student")).filter(device =>
+        (device.registrations || []).some(registration =>
+          registration.role === "student" && registration.uid === targetUid
+        )
+      );
+      const sent = await sendAll(
+        "⚔️ وصلك تحدٍّ جديد!",
+        (invitation.fromName || "أحد زملائك") + " يتحدّاك في مسابقة رياضيات لمدة 3 دقائق. افتح Kadri_Class لقبول التحدّي!",
+        "duel-invitation-" + eventData.invitationId,
+        targetDevices
+      );
+      if (sent > 0) {
+        await invitationRef.update({
+          pushSentAt: admin.firestore.FieldValue.serverTimestamp()
+        });
+      }
     } else if (eventType === "manual_pupil_reminder") {
       await sendAll(
         "🏆 هيا يا أبطال Kadri_Class!",
