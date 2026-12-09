@@ -187,7 +187,7 @@ function renderInbox() {
     </div>`).join("");
   for (const target of targets) {
     target.innerHTML = markup;
-    target.style.display = markup && target === topInboxNode ? "block" : "";
+    if (target === topInboxNode) target.style.display = markup ? "block" : "none";
     target.querySelectorAll("[data-accept-invite]").forEach(btn => {
       btn.addEventListener("click", () => respondToInvite(btn.dataset.acceptInvite, true));
     });
