@@ -18,7 +18,8 @@ const ALLOWED_EVENTS = {
   pupil_submission_created: "student",
   wazifa_published: "teacher",
   teacher_announcement: "teacher",
-  manual_pupil_reminder: "teacher"
+  manual_pupil_reminder: "teacher",
+  challenge_invitation_sent: "student"
 };
 
 function json(data, status = 200) {
@@ -89,6 +90,9 @@ export default {
 
     // Only accept bounded, non-sensitive metadata. The notification worker
     // reads pupil details and announcement/test text from Firestore itself.
+    if (eventType === "challenge_invitation_sent" && typeof data.invitationId === "string") {
+      eventData.invitationId = data.invitationId.slice(0, 140);
+    }
     if (eventType === "pupil_submission_created" && typeof data.testId === "string") {
       eventData.testId = data.testId.slice(0, 120);
     }
