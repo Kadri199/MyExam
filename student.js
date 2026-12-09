@@ -435,6 +435,228 @@ async function openStudentProfile() {
 
     // Show the pupil's identity immediately while the detailed sections load.
     $("studentProfileContent").innerHTML = `
+      <div class="profile-grid">
+        <div class="profile-item"><span>الاسم واللقب</span><strong>${esc(name)}</strong></div>
+        <div class="profile-item"><span>القسم</span><strong>${esc(studentClass.replace("Class ", "1م"))}</strong></div>
+      </div>
+      <p class="muted" aria-live="polite">جارٍ تحميل الوظائف والمراجعات وسجل النتائج...</p>
+    `;
+
+    const metaSnap = await getDoc(doc(db, "settings", "exams"));
+    const examsMeta = metaSnap.exists() ? metaSnap.data() : {};
+    const publishedTestId = examsMeta.activeTestId || "";
+    const ownResult = await getDoc(doc(
+      db, "publicRankings",
+      publishedTestId ? user.uid + "__" + publishedTestId : user.uid
+    ));
+    let completed = ownResult.exists() ? 1 : 0;
+    let bestMark = "—";
+    let resultHtml = '<p class="muted">لم تنجز أي وظيفة بعد.</p>';
+
+    // The teacher's exam editor maintains this list for every created/published test.
+    const testEntries = Array.isArray(examsMeta.tests) ? [...examsMeta.tests] : [];
+    if (publishedTestId && !testEntries.some(item => item.id === publishedTestId)) {
+      testEntries.unshift({ id: publishedTestId, title: "الوظيفة المنشورة" });
+    }
+    const validTestEntries = testEntries.filter(entry => entry?.id);
+    const testCards = (await Promise.all(validTestEntries.map(async entry => {
+      const testSnap = await getDoc(doc(db, "examTests", entry.id));
+      if (!testSnap.exists()) return "";
+      const test = { id: entry.id, ...testSnap.data() };
+      const submissionRef = doc(db, "publicRankings", user.uid + "__" + test.id);
+      const submissionPromise = getDoc(submissionRef);
+      const legacyPromise = test.id === "wazifa2"
+        ? getDoc(doc(db, "publicRankings", user.uid))
+        : Promise.resolve(null);
+      const [submission, legacySubmission] = await Promise.all([submissionPromise, legacyPromise]);
+      const alreadyDone = submission.exists() || !!legacySubmission?.exists();
+      const status = alreadyDone
+        ? "✓ أرسلت إجابتك — لا يمكن إعادة المحاولة"
+        : "متاحة الآن — دون موعد انتهاء";
+      const disabled = alreadyDone;
+      return `
+        <button type="button" data-start-test="${esc(test.id)}" ${disabled ? "disabled" : ""}
+          style="display:block;width:100%;text-align:right;margin:9px 0;padding:13px 15px;border:2px solid ${disabled ? "#d1d5db" : "#2563eb"};border-radius:12px;background:${disabled ? "#f1f5f9" : "#eff6ff"};color:${disabled ? "#9ca3af" : "#1e3a8a"};font:inherit;cursor:${disabled ? "not-allowed" : "pointer"};opacity:${disabled ? ".78" : "1"};">
+          <strong>${esc(test.title || entry.title || "وظيفة")}</strong>
+          <span style="display:block;font-size:.88rem;margin-top:4px;">${esc(status)}</span>
+        </button>`;
+    }))).filter(Boolean);
+    const publishedHtml = testCards.length
+      ? `<div class="profile-result" style="margin:16px 0;border:2px solid #2563eb;">
+          <button id="profileStartExamBtn" class="primary start-button" type="button" style="width:100%;">ابدأ الوظيفة ←</button>
+          <div id="profileTestChoices" hidden style="margin-top:12px;">
+            <p class="muted small">اختر وظيفة واحدة. لا يمكن إنجاز الوظيفة نفسها أكثر من مرة.</p>
+            ${testCards.join("")}
+          </div>
+        </div>`
+      : '<p class="muted">لا توجد وظائف منشورة حالياً.</p>';
+
+    // Load every published exam revision. Older single-revision documents are
+    // migrated in memory so pupils can still access the original revision.
+    let revisionEntries = [];
+    try {
+      // New revisions live in their own documents; each exercise image is a
+      // separate document so the Firestore 1 MiB document limit is respected.
+      const [revisionSnapshot, legacySnap] = await Promise.all([
+        getDocs(collection(db, "examRevisions")),
+        getDoc(doc(db, "settings", "examRevision"))
+      ]);
+      // The profile only needs revision metadata. The full exercise images are
+      // loaded by revision.js after the pupil opens a selected revision.
+      revisionEntries = revisionSnapshot.docs
+        .filter(revisionDoc => revisionDoc.data().published !== false)
+        .map(revisionDoc => ({
+          id: revisionDoc.id,
+          title: revisionDoc.data().title || "مراجعة الاختبار"
+        }));
+
+      // Backward compatibility for the original single-revision document.
+      if (legacySnap.exists()) {
+        const legacy = legacySnap.data();
+        const legacyItems = Array.isArray(legacy.revisions)
+          ? legacy.revisions
+          : (Array.isArray(legacy.exercises) && legacy.exercises.length === 2
+              ? [{ id: "revision-legacy", title: legacy.title, exercises: legacy.exercises, published: legacy.published }]
+              : []);
+        for (const item of legacyItems) {
+          if (item?.id && item.published !== false && Array.isArray(item.exercises) && item.exercises.length === 2
+              && !revisionEntries.some(existing => existing.id === item.id)) {
+            revisionEntries.push(item);
+          }
+        }
+      }
+    } catch (revisionError) {
+      console.error("Exam revisions loading error:", revisionError);
+    }
+
+    const revisionResults = await Promise.all(revisionEntries.map(async revision => {
+      const submissionId = user.uid + "__" + revision.id;
+      const [submissionSnap, ...answerSnaps] = await Promise.all([
+        getDoc(doc(db, "examRevisionSubmissions", submissionId)),
+        ...[1, 2].map(number => getDoc(doc(db, "examRevisionSubmissions", submissionId, "answers", "exercise" + number)))
+      ]);
+      const submissionData = submissionSnap.exists() ? submissionSnap.data() : {};
+      const answerData = answerSnaps.map(snap => snap.exists() ? snap.data() : null);
+      const alreadySubmitted = submissionData.status === "submitted" || answerData.every(answer => answer?.imageData);
+      const historyItem = alreadySubmitted ? {
+        id: submissionId, isRevision: true,
+        title: revision.title || "مراجعة الاختبار",
+        revisionMark: submissionData.revisionMark,
+        createdAt: submissionData.updatedAt || answerData[1]?.submittedAt || answerData[0]?.submittedAt
+      } : null;
+      const card = `
+        <article style="border:1px solid #cbd5e1;border-radius:12px;margin:10px 0;overflow:hidden;">
+          <div style="padding:14px;background:#eff6ff;color:#1e3a8a;">
+            <strong>${esc(revision.title || "مراجعة الاختبار")}</strong>
+            <p style="font-size:.88rem;margin:6px 0 0;">${alreadySubmitted ? "✓ تم إرسال التمرينين معاً — بانتظار التصحيح أو ظهور العلامة." : "تمرين واحد في كل خطوة. أرسل الحلين معاً في النهاية."}</p>
+            ${alreadySubmitted ? "" : `<button type="button" data-open-revision="${esc(revision.id)}" style="width:100%;margin-top:10px;">ابدأ المراجعة</button>`}
+          </div>
+        </article>`;
+      return { card, historyItem };
+    }));
+    const revisionCards = revisionResults.map(item => item.card);
+    const revisionHistoryItems = revisionResults
+      .map(item => item.historyItem)
+      .filter(Boolean);
+    const publishedRevisionsHtml = `
+      <div class="profile-result" style="margin:12px 0;border:2px solid #0f766e;">
+        <button id="profileStartRevisionBtn" class="primary start-button" type="button" style="width:100%;background:#0f766e;">ابدأ المراجعة للاختبار ←</button>
+        <div id="profileRevisionChoices" hidden style="margin-top:12px;">
+          ${revisionCards.length
+            ? '<p class="muted small">اختر المراجعة، ثم أرسل حل التمرين الأول وبعده الثاني. لا يتم إرسال الحلين إلا معاً عند الضغط على «إرسال الحلين».</p>' + revisionCards.join("")
+            : '<p class="muted">لا توجد مراجعات منشورة حالياً.</p>'}
+        </div>
+        <p id="revisionSubmitStatus" class="muted small" aria-live="polite"></p>
+      </div>`;
+
+    // Load this pupil's complete Wazifa history directly by UID. Filtering
+    // only by studentClass could hide older ranking records when their class
+    // field is missing or differs from the current profile.
+    // Read this pupil's records only. Also check known test document IDs
+    // directly so older records without studentUid remain visible.
+    const knownRankingIds = [...new Set([
+      ...testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id),
+      user.uid
+    ])];
+    const knownSubmissionIds = [...new Set(
+      testEntries.filter(entry => entry?.id).map(entry => user.uid + "__" + entry.id)
+    )];
+    // Firestore rules intentionally allow pupils to read only their own
+    // UID-prefixed submission document paths. A collection query filtered by
+    // studentUid cannot prove that path constraint and is denied by Firestore.
+    const [personalSubmissionSnaps, personalRankingsSnap, knownRankingSnaps] = await Promise.all([
+      Promise.all(knownSubmissionIds.map(id => getDoc(doc(db, "submissions", id)))),
+      getDocs(query(
+        collection(db, "publicRankings"),
+        where("studentUid", "==", user.uid)
+      )),
+      Promise.all(knownRankingIds.map(id => getDoc(doc(db, "publicRankings", id))))
+    ]);
+    const historyById = new Map();
+    // Use the teacher-corrected submission records as the primary source of
+    // Wazifa marks; public ranking documents are retained as a fallback.
+    for (const submissionDoc of personalSubmissionSnaps.filter(snap => snap.exists())) {
+      const data = submissionDoc.data();
+      historyById.set(submissionDoc.id, { id: submissionDoc.id, ...data });
+    }
+    for (const rankingDoc of [
+      ...personalRankingsSnap.docs,
+      ...knownRankingSnaps.filter(snap => snap.exists())
+    ]) {
+      const data = rankingDoc.data();
+      if (!historyById.has(rankingDoc.id)) {
+        historyById.set(rankingDoc.id, { id: rankingDoc.id, ...data });
+      }
+    }
+    if (ownResult.exists()) {
+      historyById.set(ownResult.id, { id: ownResult.id, ...ownResult.data() });
+    }
+    const historyItems = [...historyById.values()];
+    const allHistoryItems = [
+      ...historyItems.map(item => ({ ...item, isRevision: false })),
+      ...revisionHistoryItems
+    ];
+    completed = allHistoryItems.length;
+    const finalMarks = allHistoryItems.map(item => item.isRevision
+      ? (item.revisionMark == null ? null : Number(item.revisionMark))
+      : getFinalScore(item)).filter(value => value !== null && Number.isFinite(value));
+    bestMark = finalMarks.length
+      ? Math.max(...finalMarks).toFixed(2) + " / 20"
+      : (allHistoryItems.length ? "بانتظار التصحيح" : "—");
+    allHistoryItems.sort((a, b) => {
+      const time = value => value?.toMillis?.() ?? (value?.seconds ? value.seconds * 1000 : 0);
+      return time(b.createdAt) - time(a.createdAt);
+    });
+    resultHtml = allHistoryItems.length ? `
+      <div class="profile-result" style="overflow-x:auto;">
+        <table style="width:100%;border-collapse:collapse;text-align:right;">
+          <thead><tr style="background:#f1f5f9;">
+            <th style="padding:9px;">الإنجاز</th>
+            <th style="padding:9px;text-align:center;">العلامة</th>
+          </tr></thead>
+          <tbody>${allHistoryItems.map(item => {
+            if (item.isRevision) {
+              const marked = item.revisionMark != null;
+              return `<tr>
+                <td style="padding:9px;">مراجعة الاختبار: ${esc(item.title)}</td>
+                <td style="padding:9px;text-align:center;">
+                  ${marked
+                    ? `<strong style="direction:ltr;display:block;">${Number(item.revisionMark).toFixed(2)} /20</strong>`
+                    : "بانتظار التصحيح"}
+                </td>
+              </tr>`;
+            }
+            const final = getFinalScore(item);
+            return `<tr>
+              <td style="padding:9px;">${esc(item.testName || item.testId || "وظيفة")}</td>
+              <td style="padding:9px;text-align:center;direction:ltr;">${final === null ? "بانتظار التصحيح" : final.toFixed(2) + " /20"}</td>
+            </tr>`;
+          }).join("")}</tbody>
+        </table>
+      </div>` : '<p class="muted">لم تنجز أي وظيفة أو مراجعة بعد.</p>';
+
+
+    $("studentProfileContent").innerHTML = `
       <div class="profile-grid" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;">
         <div class="profile-item"><span>الاسم واللقب</span><strong>${esc(name)}</strong></div>
         <div class="profile-item"><span>القسم</span><strong>${esc(studentClass.replace("Class ", "1م"))}</strong></div>
