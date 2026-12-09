@@ -5,6 +5,7 @@ import {
   addDoc, serverTimestamp, Timestamp, onSnapshot, query, where, runTransaction
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { firebaseConfig } from "./firebase-config.js";
+import { triggerKadriNotification } from "./push-trigger.js";
 
 const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
 const auth = getAuth(app);
@@ -253,6 +254,8 @@ async function sendChallenge(targetUid, targetName) {
     outgoingInviteId = inviteRef.id;
     listenToOutgoingInvite(inviteRef.id);
     showToast("تم إرسال التحدّي. انتظر قبول اللاعب.");
+    triggerKadriNotification("challenge_invitation_sent", { invitationId: inviteRef.id })
+      .catch(error => console.warn("Challenge sent, but push notification could not be queued:", error));
   } catch (error) {
     console.error("Challenge invitation failed:", error);
     showToast(error.message || "تعذر إرسال التحدّي.");
