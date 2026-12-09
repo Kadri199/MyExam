@@ -921,16 +921,24 @@ $("authSubmitBtn").onclick = async () => {
 onAuthStateChanged(auth, async user => {
   const isStudent = !!user && user.email?.toLowerCase() !== "afterdark706@gmail.com";
   $("studentProfileBtn").classList.toggle("hidden", !isStudent);
+  const loginPanel = $("studentLoginPanel");
+  // Keep the login/register panel visible for visitors and hide it only after
+  // a valid pupil profile has been confirmed in Firestore.
+  loginPanel?.classList.remove("hidden");
   if (!isStudent) return;
   try {
     const profile = await getDoc(doc(db, "studentProfiles", user.uid));
     if (profile.exists()) {
       name = profile.data().name;
       studentClass = profile.data().studentClass;
+      loginPanel?.classList.add("hidden");
       await openStudentProfile();
+    } else {
+      $("studentProfileBtn").classList.add("hidden");
     }
   } catch (error) {
     console.warn("Could not restore student profile:", error);
+    loginPanel?.classList.remove("hidden");
   }
 });
 
