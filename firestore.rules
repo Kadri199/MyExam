@@ -54,8 +54,9 @@ service cloud.firestore {
         && request.resource.data.studentClass in [
           'Class 9', 'Class 10', 'Class 11', 'Class 12'
         ];
-      allow read: if request.auth != null
-        && (request.auth.uid == studentUid || isTeacher());
+      // The public Live Connected Pupils list displays registered pupils' names and classes.
+      // Keep profile documents limited to public directory fields in the client.
+      allow read: if true;
       allow update: if false;
       allow delete: if isTeacher();
     }
