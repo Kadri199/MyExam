@@ -25,6 +25,7 @@ const INVITE_WINDOW_MS = 30_000;
 const LOCK_WINDOW_MS = 210_000;
 
 let presenceRows = [];
+let registeredPupils = [];
 let statsByUid = new Map();
 let presenceReady = false;
 let statsReady = true;
@@ -114,13 +115,20 @@ function renderList() {
   }
   const online = [...freshestByUid.values()];
   const teacher = online.find(row => row.role === "teacher") || null;
-  const pupils = online.filter(row => row.role === "student")
-    .sort((a, b) => String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+  const connectedPupilIds = new Set(online.filter(row => row.role === "student").map(row => row.uid));
+  const pupils = registeredPupils.map(profile => ({
+    ...profile,
+    online: connectedPupilIds.has(profile.uid),
+    presence: freshestByUid.get(profile.uid) || null
+  })).sort((a, b) => {
+    if (a.online !== b.online) return a.online ? -1 : 1;
+    return String(a.name || "").localeCompare(String(b.name || ""), "ar");
+  });
   syncStatsListeners(pupils);
   countNode.textContent = String(online.length);
   summaryNode.textContent = !presenceReady || !statsReady
     ? "جارٍ تحديث حالة الاتصال..."
-    : online.length ? `${online.length} مستخدماً متصلاً الآن` : "لا يوجد تلاميذ متصلون حالياً";
+    : `${online.length} من ${registeredPupils.length} تلميذاً متصل الآن`;
 
   const teacherStatus = teacher
     ? '<span class="online-status"><i class="online-dot"></i> متصل الآن</span>'
@@ -137,10 +145,14 @@ function renderList() {
     const stats = statsByUid.get(pupil.uid) || {};
     const wins = Number.isSafeInteger(stats.wins) && stats.wins >= 0 ? stats.wins : 0;
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
-    const canChallenge = currentProfile && currentUser && pupil.uid !== currentUser.uid;
-    const challengeButton = canChallenge && !currentBusy && pupil.activity !== "game" && !pupil.busy
+    const presence = pupil.presence || {};
+    const canChallenge = pupil.online && currentProfile && currentUser && pupil.uid !== currentUser.uid;
+    const challengeButton = canChallenge && !currentBusy && presence.activity !== "game" && !presence.busy
       ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاه</button>`
       : "";
+    const status = pupil.online
+      ? `<span class="online-status"><i class="online-dot"></i> ${presence.activity === "game" ? "يلعب الآن" : presence.busy ? "في تحدٍّ" : "متصل"}</span>`
+      : '<span class="online-status offline"><i class="offline-dot"></i> غير متصل</span>';
     return `
       <div class="online-person">
         <div class="online-person-main">
@@ -155,14 +167,14 @@ function renderList() {
           <span class="online-record" title="الفوز / الخسارة">
             <b class="online-wins">${wins}</b><span>/</span><b class="online-losses">${losses}</b>
           </span>
-          <span class="online-status"><i class="online-dot"></i> ${pupil.activity === "game" ? "يلعب الآن" : pupil.busy ? "في تحدٍّ" : "متصل"}</span>
+          ${status}
         </div>
       </div>`;
-  }).join("") : '<p class="online-empty">لا يوجد تلاميذ متصلون حالياً.</p>';
+  }).join("") : '<p class="online-empty">لا يوجد تلاميذ مسجلون بعد.</p>';
 
   listNode.innerHTML = `
     <div class="online-list-heading">الأستاذ</div>${teacherHtml}
-    <div class="online-list-heading pupils-heading" style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>التلاميذ المتصلون</span><small style="font-size:10px;color:#64748b;">التحديات: فوز / خسارة</small></div>${pupilsHtml}
+    <div class="online-list-heading pupils-heading" style="display:flex;justify-content:space-between;gap:8px;align-items:center;"><span>جميع التلاميذ المسجلين (${pupils.length})</span><small style="font-size:10px;color:#64748b;">التحديات: فوز / خسارة</small></div>${pupilsHtml}
     ${!currentUser ? '<p class="online-login-hint">سجّل الدخول كتلميذ لتحدّي زملائك.</p>' : ''}
   `;
   listNode.querySelectorAll("[data-challenge-uid]").forEach(btn => {
@@ -426,6 +438,14 @@ async function reconcileCompletedDuels(uid) {
 }
 
 if (listNode && countNode) {
+  onSnapshot(collection(db, "studentProfiles"), snapshot => {
+    registeredPupils = snapshot.docs.map(item => ({ uid: item.id, ...item.data() }));
+    renderList();
+  }, error => {
+    console.error("Registered pupils listener failed:", error);
+    if (summaryNode) summaryNode.textContent = "تعذر تحميل قائمة التلاميذ المسجلين.";
+  });
+
   onSnapshot(query(
     collection(db, "onlinePresence"),
     where("lastSeen", ">", Timestamp.fromMillis(Date.now() - ONLINE_WINDOW_MS))
