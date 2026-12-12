@@ -147,7 +147,7 @@ function renderList() {
     const losses = Number.isSafeInteger(stats.losses) && stats.losses >= 0 ? stats.losses : 0;
     const presence = pupil.presence || {};
     const canChallenge = pupil.online && currentProfile && currentUser && pupil.uid !== currentUser.uid;
-    const challengeButton = canChallenge && !currentBusy && presence.activity !== "game" && !presence.busy
+    const challengeButton = canChallenge && !currentBusy && !presence.busy
       ? `<button class="duel-challenge-btn" type="button" data-challenge-uid="${escapeHtml(pupil.uid)}" data-challenge-name="${escapeHtml(pupil.name || "تلميذ")}" ${outgoingInviteId || sendingInvite ? "disabled" : ""}>⚔️ تحدّاه</button>`
       : "";
     const status = pupil.online
@@ -184,6 +184,19 @@ function renderList() {
 
 function renderInbox() {
   const targets = [topInboxNode, inboxNode].filter(Boolean);
+  const isGamePage = location.pathname.toLowerCase().includes("unified-math-game.html");
+  if (isGamePage) {
+    let gamePopup = document.getElementById("duelGamePopup");
+    if (!gamePopup) {
+      gamePopup = document.createElement("div");
+      gamePopup.id = "duelGamePopup";
+      gamePopup.setAttribute("role", "dialog");
+      gamePopup.setAttribute("aria-modal", "true");
+      gamePopup.setAttribute("aria-label", "دعوة تحدٍّ");
+      document.body.appendChild(gamePopup);
+    }
+    targets.push(gamePopup);
+  }
   if (!targets.length) return;
   const now = Date.now();
   const valid = incomingInvites.filter(inv => inv.status === "pending"
@@ -201,6 +214,7 @@ function renderInbox() {
   for (const target of targets) {
     target.innerHTML = markup;
     if (target === topInboxNode) target.style.display = markup ? "block" : "none";
+    if (target.id === "duelGamePopup") target.style.display = markup ? "flex" : "none";
     target.querySelectorAll("[data-accept-invite]").forEach(btn => {
       btn.addEventListener("click", () => respondToInvite(btn.dataset.acceptInvite, true));
     });
@@ -561,10 +575,6 @@ function setupInviteListeners(user) {
     renderList(); renderInbox();
     return;
   }
-  if (!inboxNode && !topInboxNode) {
-    reconcileCompletedDuels(user.uid);
-    return;
-  }
   incomingStop = onSnapshot(query(collection(db, "duelInvitations"), where("toUid", "==", user.uid)), snapshot => {
     const previousIds = new Set(incomingInvites.filter(x => x.status === "pending").map(x => x.id));
     incomingInvites = snapshot.docs.map(d => ({ id: d.id, ...d.data() }));
@@ -640,6 +650,14 @@ onAuthStateChanged(auth, async user => {
 
 const style = document.createElement("style");
 style.textContent = `
+  #duelGamePopup { position:fixed;inset:0;z-index:10000;display:none;align-items:center;justify-content:center;padding:20px;background:rgba(15,23,42,.72);backdrop-filter:blur(4px); }
+  #duelGamePopup .duel-invite-card { width:min(100%,430px);background:#fff;border:2px solid #f59e0b;border-radius:20px;padding:22px;box-shadow:0 20px 60px #0006;text-align:center; }
+  #duelGamePopup .duel-invite-title { color:#173b67;font-weight:900;font-size:20px;line-height:1.7; }
+  #duelGamePopup .duel-invite-sub { color:#475569;font-size:15px;margin-top:9px;line-height:1.8; }
+  #duelGamePopup .duel-invite-actions { display:flex;gap:12px;margin-top:20px; }
+  #duelGamePopup .duel-accept-btn,#duelGamePopup .duel-reject-btn { flex:1;border:0;border-radius:12px;padding:13px 10px;font-size:15px;font-weight:900;cursor:pointer; }
+  #duelGamePopup .duel-accept-btn { background:#16a34a;color:#fff; }
+  #duelGamePopup .duel-reject-btn { background:#fee2e2;color:#991b1b; }
   #onlinePlayersModal .online-list-heading { margin:14px 0 7px;color:#173b67;font-size:13px;font-weight:900; }
   #onlinePlayersModal .online-person { display:flex;align-items:center;justify-content:space-between;gap:12px;padding:11px 10px;border:1px solid #e2e8f0;border-radius:12px;margin:7px 0;background:#fff; }
   #onlinePlayersModal .teacher-person { background:#f8fafc;border-color:#cbd5e1; }
