@@ -41,6 +41,7 @@ let currentProfile = null;
 let incomingInvites = [];
 let incomingStop = null;
 let outgoingStop = null;
+let outgoingExpiryTimer = null;
 let outgoingInviteId = null;
 let sendingInvite = false;
 let currentBusy = false;
@@ -298,34 +299,56 @@ function pupilsClassFor(uid) {
 
 function listenToOutgoingInvite(inviteId) {
   if (outgoingStop) outgoingStop();
+  if (outgoingExpiryTimer) clearTimeout(outgoingExpiryTimer);
+  outgoingExpiryTimer = null;
   outgoingStop = onSnapshot(doc(db, "duelInvitations", inviteId), async snap => {
     if (!snap.exists()) return;
     const invite = snap.data();
     if (invite.status === "accepted") {
       if (outgoingStop) outgoingStop();
       outgoingStop = null;
+      if (outgoingExpiryTimer) clearTimeout(outgoingExpiryTimer);
+      outgoingExpiryTimer = null;
       location.href = "./unified-math-game.html?duel=" + encodeURIComponent(inviteId);
       return;
     }
     if (invite.status === "rejected" || invite.status === "expired") {
       if (outgoingStop) outgoingStop();
       outgoingStop = null;
+      if (outgoingExpiryTimer) clearTimeout(outgoingExpiryTimer);
+      outgoingExpiryTimer = null;
       outgoingInviteId = null;
       await clearMyDuelLock();
       showToast(invite.status === "rejected" ? "رفض اللاعب التحدّي." : "انتهت مهلة قبول التحدّي.");
       renderList();
       return;
     }
-    if (invite.status === "pending" && timestampMs(invite.createdAt) > 0
-      && Date.now() - timestampMs(invite.createdAt) > INVITE_WINDOW_MS) {
-      try {
-        await runTransaction(db, async tx => {
-          const fresh = await tx.get(doc(db, "duelInvitations", inviteId));
-          if (fresh.exists() && fresh.data().status === "pending") {
-            tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
-          }
-        });
-      } catch (error) { console.warn("Could not expire invitation:", error); }
+    if (invite.status === "pending" && timestampMs(invite.createdAt) > 0) {
+      const remainingMs = INVITE_WINDOW_MS - (Date.now() - timestampMs(invite.createdAt));
+      if (remainingMs <= 0) {
+        try {
+          await runTransaction(db, async tx => {
+            const fresh = await tx.get(doc(db, "duelInvitations", inviteId));
+            if (fresh.exists() && fresh.data().status === "pending"
+              && Date.now() - timestampMs(fresh.data().createdAt) >= INVITE_WINDOW_MS) {
+              tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
+            }
+          });
+        } catch (error) { console.warn("Could not expire invitation:", error); }
+      } else if (!outgoingExpiryTimer) {
+        outgoingExpiryTimer = setTimeout(async () => {
+          outgoingExpiryTimer = null;
+          try {
+            await runTransaction(db, async tx => {
+              const fresh = await tx.get(doc(db, "duelInvitations", inviteId));
+              if (fresh.exists() && fresh.data().status === "pending"
+                && Date.now() - timestampMs(fresh.data().createdAt) >= INVITE_WINDOW_MS) {
+                tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
+              }
+            });
+          } catch (error) { console.warn("Could not expire invitation:", error); }
+        }, remainingMs);
+      }
     }
   });
 }
