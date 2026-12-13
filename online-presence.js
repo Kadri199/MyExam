@@ -338,15 +338,41 @@ function listenToOutgoingInvite(inviteId) {
       } else if (!outgoingExpiryTimer) {
         outgoingExpiryTimer = setTimeout(async () => {
           outgoingExpiryTimer = null;
+          let finalStatus = "missing";
           try {
-            await runTransaction(db, async tx => {
+            finalStatus = await runTransaction(db, async tx => {
               const fresh = await tx.get(doc(db, "duelInvitations", inviteId));
-              if (fresh.exists() && fresh.data().status === "pending"
-                && Date.now() - timestampMs(fresh.data().createdAt) >= INVITE_WINDOW_MS) {
-                tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
-              }
+              if (!fresh.exists()) return "missing";
+              const data = fresh.data();
+              if (data.status !== "pending") return data.status;
+              const elapsed = Date.now() - timestampMs(data.createdAt);
+              if (elapsed < INVITE_WINDOW_MS) return "pending";
+              tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
+              return "expired";
             });
-          } catch (error) { console.warn("Could not expire invitation:", error); }
+          } catch (error) {
+            console.warn("Could not expire invitation:", error);
+          }
+
+          // Release the sender's button locally at the 15-second deadline,
+          // even if Firestore's expiry write is delayed or temporarily fails.
+          if (outgoingInviteId === inviteId && finalStatus !== "accepted") {
+            outgoingInviteId = null;
+            if (outgoingStop) outgoingStop();
+            outgoingStop = null;
+            try {
+              await runTransaction(db, async tx => {
+                const lockRef = doc(db, "duelActive", currentUser.uid);
+                const lockSnap = await tx.get(lockRef);
+                if (lockSnap.exists() && lockSnap.data().inviteId === inviteId) {
+                  tx.delete(lockRef);
+                }
+              });
+            } catch (error) {
+              console.warn("Could not clear expired invitation lock:", error);
+            }
+            renderList();
+          }
         }, remainingMs);
       }
     }
