@@ -207,7 +207,7 @@ function renderInbox() {
     && now - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS)
     .sort((a, b) => timestampMs(b.createdAt) - timestampMs(a.createdAt))
     .slice(0, 1);
-  const markup = !currentProfile || !valid.length ? "" : valid.map(inv => `
+  const markup = !currentProfile || currentBusy || !valid.length ? "" : valid.map(inv => `
     <div class="duel-invite-card">
       <div class="duel-invite-title">⚔️ تحدٍّ جديد من <strong>${escapeHtml(inv.fromName)}</strong></div>
       <div class="duel-invite-sub">${escapeHtml(classLabel(inv.fromClass))} يريد منافستك لمدة 3 دقائق.</div>
