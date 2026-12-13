@@ -330,18 +330,32 @@ function listenToOutgoingInvite(inviteId) {
     if (invite.status === "pending" && timestampMs(invite.createdAt) > 0) {
       const remainingMs = INVITE_WINDOW_MS - (Date.now() - timestampMs(invite.createdAt));
       if (remainingMs <= 0) {
+        let finalStatus = "missing";
         try {
-          await runTransaction(db, async tx => {
+          finalStatus = await runTransaction(db, async tx => {
             const fresh = await tx.get(doc(db, "duelInvitations", inviteId));
-            if (fresh.exists() && fresh.data().status === "pending"
-              && Date.now() - timestampMs(fresh.data().createdAt) >= INVITE_WINDOW_MS) {
-              tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
-            }
+            if (!fresh.exists()) return "missing";
+            const data = fresh.data();
+            if (data.status !== "pending") return data.status;
+            // Use the Firestore timestamp and re-check inside the transaction.
+            if (Date.now() - timestampMs(data.createdAt) < INVITE_WINDOW_MS) return "pending";
+            tx.update(fresh.ref, { status: "expired", respondedAt: serverTimestamp() });
+            return "expired";
           });
-        } catch (error) { console.warn("Could not expire invitation:", error); }
-        // Snapshot arrived after the deadline (for example, a sleeping/background tab).
-        // Always release the sender's local pending state and lock in this branch too.
-        if (outgoingInviteId === inviteId) {
+        } catch (error) {
+          console.warn("Could not expire invitation yet:", error);
+        }
+        if (outgoingInviteId === inviteId && finalStatus === "pending") {
+          // The browser clock may be slightly ahead of Firestore's server clock.
+          // Keep the invitation locked and retry instead of exposing a second challenge.
+          outgoingExpiryTimer = setTimeout(() => {
+            outgoingExpiryTimer = null;
+            listenToOutgoingInvite(inviteId);
+          }, 500);
+        } else if (outgoingInviteId === inviteId && finalStatus === "accepted") {
+          location.href = "./unified-math-game.html?duel=" + encodeURIComponent(inviteId);
+        } else if (outgoingInviteId === inviteId
+          && ["expired", "rejected", "missing"].includes(finalStatus)) {
           outgoingInviteId = null;
           if (outgoingStop) outgoingStop();
           outgoingStop = null;
@@ -353,7 +367,7 @@ function listenToOutgoingInvite(inviteId) {
               const lockSnap = await tx.get(lockRef);
               if (lockSnap.exists() && lockSnap.data().inviteId === inviteId) tx.delete(lockRef);
             });
-          } catch (error) { console.warn("Could not clear expired invitation lock:", error); }
+          } catch (error) { console.warn("Could not clear finished invitation lock:", error); }
           renderList();
         }
       } else if (!outgoingExpiryTimer) {
