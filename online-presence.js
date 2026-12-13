@@ -335,6 +335,23 @@ function listenToOutgoingInvite(inviteId) {
             }
           });
         } catch (error) { console.warn("Could not expire invitation:", error); }
+        // Snapshot arrived after the deadline (for example, a sleeping/background tab).
+        // Always release the sender's local pending state and lock in this branch too.
+        if (outgoingInviteId === inviteId) {
+          outgoingInviteId = null;
+          if (outgoingStop) outgoingStop();
+          outgoingStop = null;
+          if (outgoingExpiryTimer) clearTimeout(outgoingExpiryTimer);
+          outgoingExpiryTimer = null;
+          try {
+            await runTransaction(db, async tx => {
+              const lockRef = doc(db, "duelActive", currentUser.uid);
+              const lockSnap = await tx.get(lockRef);
+              if (lockSnap.exists() && lockSnap.data().inviteId === inviteId) tx.delete(lockRef);
+            });
+          } catch (error) { console.warn("Could not clear expired invitation lock:", error); }
+          renderList();
+        }
       } else if (!outgoingExpiryTimer) {
         outgoingExpiryTimer = setTimeout(async () => {
           outgoingExpiryTimer = null;
