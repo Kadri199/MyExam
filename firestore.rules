@@ -196,11 +196,11 @@ service cloud.firestore {
         && request.resource.data.respondedAt == request.time
         && (
           (resource.data.toUid == request.auth.uid
-            && request.time <= resource.data.createdAt + duration.value(30, 's')
+            && request.time <= resource.data.createdAt + duration.value(15, 's')
             && request.resource.data.status in ['accepted','rejected'])
           ||
           (resource.data.fromUid == request.auth.uid
-            && request.time > resource.data.createdAt + duration.value(30, 's')
+            && request.time > resource.data.createdAt + duration.value(15, 's')
             && request.resource.data.status == 'expired')
         );
       allow delete: if false;
