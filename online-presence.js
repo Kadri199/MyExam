@@ -185,24 +185,28 @@ function renderList() {
 
 function renderInbox() {
   const targets = [topInboxNode, inboxNode].filter(Boolean);
-  const isGamePage = location.pathname.toLowerCase().includes("unified-math-game.html");
-  if (isGamePage) {
-    let gamePopup = document.getElementById("duelGamePopup");
-    if (!gamePopup) {
-      gamePopup = document.createElement("div");
-      gamePopup.id = "duelGamePopup";
-      gamePopup.setAttribute("role", "dialog");
-      gamePopup.setAttribute("aria-modal", "true");
-      gamePopup.setAttribute("aria-label", "دعوة تحدٍّ");
-      document.body.appendChild(gamePopup);
-    }
-    targets.push(gamePopup);
+  // Always mount the invitation popup globally, not only inside the game.
+  // This makes incoming challenges visible on the home page and profile pages too.
+  let gamePopup = document.getElementById("duelGamePopup");
+  if (!gamePopup) {
+    gamePopup = document.createElement("div");
+    gamePopup.id = "duelGamePopup";
+    gamePopup.setAttribute("role", "dialog");
+    gamePopup.setAttribute("aria-modal", "true");
+    gamePopup.setAttribute("aria-label", "دعوة تحدٍّ");
+    document.body.appendChild(gamePopup);
   }
+  targets.push(gamePopup);
   if (!targets.length) return;
   const now = Date.now();
+  // Show one invitation at a time. Simultaneous invitations must never
+  // create a vertical stack of competing accept/reject dialogs.
   const valid = incomingInvites.filter(inv => inv.status === "pending"
     && timestampMs(inv.createdAt) > 0
-    && now - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS);
+    && now - timestampMs(inv.createdAt) >= 0
+    && now - timestampMs(inv.createdAt) <= INVITE_WINDOW_MS)
+    .sort((a, b) => timestampMs(b.createdAt) - timestampMs(a.createdAt))
+    .slice(0, 1);
   const markup = !currentProfile || !valid.length ? "" : valid.map(inv => `
     <div class="duel-invite-card">
       <div class="duel-invite-title">⚔️ تحدٍّ جديد من <strong>${escapeHtml(inv.fromName)}</strong></div>
@@ -371,9 +375,21 @@ function listenToOutgoingInvite(inviteId) {
             console.warn("Could not expire invitation:", error);
           }
 
-          // Release the sender's button locally at the 15-second deadline,
-          // even if Firestore's expiry write is delayed or temporarily fails.
-          if (outgoingInviteId === inviteId && finalStatus !== "accepted") {
+          // Firestore rules use server time. If the transaction still sees
+          // the invitation as pending (client/server clock skew), retry shortly
+          // instead of releasing the lock while the invitation is still valid.
+          if (outgoingInviteId === inviteId && finalStatus === "pending") {
+            outgoingExpiryTimer = setTimeout(() => {
+              outgoingExpiryTimer = null;
+              listenToOutgoingInvite(inviteId);
+            }, 500);
+            return;
+          }
+          if (outgoingInviteId === inviteId && finalStatus === "accepted") {
+            location.href = "./unified-math-game.html?duel=" + encodeURIComponent(inviteId);
+            return;
+          }
+          if (outgoingInviteId === inviteId && ["expired", "rejected", "missing"].includes(finalStatus)) {
             outgoingInviteId = null;
             if (outgoingStop) outgoingStop();
             outgoingStop = null;
@@ -386,7 +402,7 @@ function listenToOutgoingInvite(inviteId) {
                 }
               });
             } catch (error) {
-              console.warn("Could not clear expired invitation lock:", error);
+              console.warn("Could not clear finished invitation lock:", error);
             }
             renderList();
           }
