@@ -21,7 +21,7 @@ const topInboxNode = document.getElementById("duelInboxTop");
 const TEACHER_EMAIL = "afterdark706@gmail.com";
 const ONLINE_WINDOW_MS = 150_000;
 const HEARTBEAT_MS = 60_000;
-const INVITE_WINDOW_MS = 30_000;
+const INVITE_WINDOW_MS = 15_000;
 const LOCK_WINDOW_MS = 210_000;
 
 let presenceRows = [];
