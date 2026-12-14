@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#071b18">
+<title>Penalty Shootout | Kadri_Class</title>
+<style>
+:root{color-scheme:dark;--gold:#f4c95d;--panel:rgba(5,18,20,.82);--muted:#a9bbb5}
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#071b18;font-family:Inter,Arial,sans-serif;color:#fff}
+#scene{position:fixed;inset:0}canvas{display:block;width:100%;height:100%}
+.hud{position:fixed;z-index:2;inset:0;pointer-events:none;padding:clamp(10px,2vw,24px);display:flex;flex-direction:column;justify-content:space-between}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.brand,.score,.stats,.controls,.message{background:var(--panel);border:1px solid rgba(255,255,255,.13);backdrop-filter:blur(12px);box-shadow:0 12px 34px #0005}
+.brand{padding:10px 15px;border-radius:13px;font-weight:900;letter-spacing:.08em}.brand small{display:block;color:var(--gold);font-size:10px;letter-spacing:.2em;margin-top:3px}
+.score{border-radius:15px;padding:9px 18px;text-align:center;min-width:190px}.score small{display:block;color:var(--muted);font-size:10px;letter-spacing:.16em}.score strong{font-size:25px;letter-spacing:.12em}.score span{color:var(--gold);font-size:12px}
+.stats{align-self:flex-start;border-radius:12px;padding:10px 13px;display:flex;gap:16px;font-size:12px;color:var(--muted)}.stats b{display:block;color:white;font-size:18px;margin-top:3px}
+.bottom{display:flex;align-items:flex-end;justify-content:space-between;gap:12px}
+.controls{pointer-events:auto;width:min(370px,100%);border-radius:17px;padding:14px 16px}
+.control-row{display:grid;grid-template-columns:75px 1fr 42px;align-items:center;gap:9px;margin:8px 0;font-size:12px;color:var(--muted)}
+input[type=range]{width:100%;accent-color:var(--gold)}
+.controls button{width:100%;border:0;border-radius:12px;padding:14px;margin-top:8px;background:linear-gradient(110deg,#e5ad36,#f7d978);color:#172019;font-size:15px;font-weight:1000;letter-spacing:.06em;cursor:pointer;box-shadow:0 6px 20px #d69d2938}
+.controls button:disabled{opacity:.5;cursor:not-allowed}
+.hint{font-size:11px;color:var(--muted);text-align:center;margin:8px 0 0}
+.message{align-self:flex-end;border-radius:13px;padding:12px 16px;max-width:300px;font-weight:800;text-align:center;color:#fff}
+#toast{position:fixed;z-index:4;left:50%;top:20%;transform:translate(-50%,-10px);opacity:0;transition:.25s;background:#071b18eF;border:1px solid #ffffff30;border-radius:14px;padding:12px 20px;font-weight:900;pointer-events:none}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+#loading{position:fixed;inset:0;z-index:10;display:grid;place-items:center;background:#071b18;font-weight:800;letter-spacing:.08em}
+#loading span{color:var(--gold)}
+@media(max-width:650px){.hud{padding:10px}.brand{font-size:11px;padding:8px 10px}.score{min-width:130px;padding:7px 10px}.score strong{font-size:21px}.score small{font-size:8px}.stats{gap:10px;font-size:10px;padding:8px}.stats b{font-size:15px}.bottom{align-items:flex-end}.controls{width:min(100%,330px);padding:11px}.control-row{grid-template-columns:57px 1fr 34px;font-size:11px;margin:5px 0}.controls button{padding:12px}.message{font-size:11px;padding:9px;max-width:130px}}
+</style>
+</head>
+<body>
+<div id="scene"></div>
+<div id="loading">BUILDING THE STADIUM <span> · </span> PLEASE WAIT</div>
+<div class="hud">
+ <div class="top">
+  <div class="brand">KADRI_CLASS <small>HOLIDAY FOOTBALL</small></div>
+  <div class="score"><small>PENALTY SHOOTOUT · PRACTICE</small><strong><span id="goals">0</span> — <span id="saves">0</span></strong><span>GOALS　 /　 SAVED OR MISSED</span></div>
+  <div class="stats"><div>SHOTS<b id="shots">0</b></div><div>ACCURACY<b id="accuracy">0%</b></div></div>
+ </div>
+ <div class="bottom">
+  <div class="controls">
+   <div class="control-row"><label for="aim">AIM</label><input id="aim" type="range" min="-85" max="85" value="0"><output id="aimValue">0°</output></div>
+   <div class="control-row"><label for="height">HEIGHT</label><input id="height" type="range" min="8" max="92" value="42"><output id="heightValue">42%</output></div>
+   <div class="control-row"><label for="power">POWER</label><input id="power" type="range" min="45" max="100" value="78"><output id="powerValue">78%</output></div>
+   <button id="shoot">SHOOT  ↗</button>
+   <p class="hint">Set your direction, height and power. The goalkeeper will react.</p>
+  </div>
+  <div class="message" id="status">Pick your spot. Beat the keeper.</div>
+ </div>
+</div>
+<div id="toast"></div>
+<script type="module">
+import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+
+const host=document.getElementById('scene');
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x7896a0);scene.fog=new THREE.Fog(0x7896a0,34,105);
+const camera=new THREE.PerspectiveCamera(53,innerWidth/innerHeight,.1,180);
+camera.position.set(0,5.5,18.5);camera.lookAt(0,2.2,-8);
+const renderer=new THREE.WebGLRenderer({antialias:innerWidth>700,powerPreference:'high-performance'});
+renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:1.8));renderer.setSize(innerWidth,innerHeight);
+renderer.shadowMap.enabled=innerWidth>700;renderer.shadowMap.type=THREE.PCFSoftShadowMap;
+renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;host.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xd9edff,0x263b2b,2.0));
+const sun=new THREE.DirectionalLight(0xfff0d2,3.0);sun.position.set(-12,24,14);sun.castShadow=innerWidth>700;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const fill=new THREE.DirectionalLight(0x8bbcff,1.1);fill.position.set(10,10,-12);scene.add(fill);
+const mat=(color,rough=.8,metal=0)=>new THREE.MeshStandardMaterial({color,roughness:rough,metalness:metal});
+const grass=mat(0x276c43),lineMat=mat(0xe5eee5),white=mat(0xf2f4ef),dark=mat(0x111c20),blue=mat(0x1769a8),shorts=mat(0x172d46),skin=mat(0xb77e5b),keeperKit=mat(0xd1a62d),glove=mat(0x202b2d);
+function box(w,h,d,m,x,y,z,parent=scene){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o}
+function line(points,m=lineMat,r=.035){const c=new THREE.CatmullRomCurve3(points.map(p=>new THREE.Vector3(...p)));const o=new THREE.Mesh(new THREE.TubeGeometry(c,Math.max(8,points.length*4),r,6,false),m);scene.add(o);return o}
+const field=box(42,.18,75,grass,0,-.12,-14);field.receiveShadow=true;
+// Mowed pitch bands
+for(let i=0;i<10;i++)box(42,.012,3.7,mat(i%2?0x2a7548:0x24663f),0,-.022,-43+i*7.4);
+const pitchLines=mat(0xd8e8d9,.85);
+line([[-20,.015,22],[20,.015,22],[20,.015,-49],[-20,.015,-49],[-20,.015,22]],pitchLines,.045);
+line([[-20,.02,-29],[20,.02,-29]],pitchLines,.035);
+const circle=[];for(let i=0;i<=80;i++){const a=i/80*Math.PI*2;circle.push([9*Math.cos(a),.025,-29+9*Math.sin(a)])}line(circle,pitchLines,.035);
+line([[-10,.025,-1],[-10,.025,-10],[-8,.025,-14],[8,.025,-14],[10,.025,-10],[10,.025,-1]],pitchLines,.04);
+line([[-5.5,.025,-1],[-5.5,.025,-7],[5.5,.025,-7],[5.5,.025,-1]],pitchLines,.035);
+const spot=new THREE.Mesh(new THREE.CircleGeometry(.13,24),white);spot.rotation.x=-Math.PI/2;spot.position.set(0,.035,0);scene.add(spot);
+// Goal frame at far end
+const gz=-18.5,gw=7.32,gh=2.44;
+box(.16,gh,.16,white,-gw/2,gh/2,gz);box(.16,gh,.16,white,gw/2,gh/2,gz);box(gw+.16,.16,.16,white,0,gh,gz);
+const netMat=new THREE.LineBasicMaterial({color:0xd8e3df,transparent:true,opacity:.38});
+for(let x=-gw/2;x<=gw/2+.01;x+=.42){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,0,gz),new THREE.Vector3(x,gh,gz),new THREE.Vector3(x,gh,gz+2.3),new THREE.Vector3(x,0,gz+2.3)]);scene.add(new THREE.Line(g,netMat))}
+for(let y=0;y<=gh+.01;y+=.4){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-gw/2,y,gz),new THREE.Vector3(gw/2,y,gz)]);scene.add(new THREE.Line(g,netMat))}
+for(let z=gz;z<=gz+2.3;z+=.45){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-gw/2,0,z),new THREE.Vector3(gw/2,0,z)]);scene.add(new THREE.Line(g,netMat))}
+for(let x=-gw/2;x<=gw/2+.01;x+=.5){const g=new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x,0,gz),new THREE.Vector3(x,gh,gz)]);scene.add(new THREE.Line(g,netMat))}
+// Stadium stands and crowd impression
+const standMat=[mat(0x233d48),mat(0x304d58),mat(0x1b3440)];
+for(let side of [-1,1]){for(let row=0;row<7;row++){const y=2.1+row*.62,z=-28-row*1.1;const rail=box(7,.55,1.05,standMat[row%3],side*23,y,z);rail.rotation.z=side*.035;}
+ for(let i=0;i<85;i++){const x=side*(19+Math.random()*8),z=-17-Math.random()*27,y=2+Math.random()*4.2;const dot=new THREE.Mesh(new THREE.SphereGeometry(.10+Math.random()*.08,6,5),mat([0xd9d7c8,0xb84b42,0x286a9b,0xe0bd62,0xeeeeea][i%5]));dot.position.set(x,y,z);scene.add(dot)}}
+for(let i=0;i<35;i++){const pole=box(.09,.09,.09,mat(0xffffff),-20+i*1.2,8,-44);}
+// Procedural footballer models
+function capsule(parent,r,len,m,x,y,z){const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,5,9),m);mesh.position.set(x,y,z);mesh.castShadow=true;parent.add(mesh);return mesh}
+function limb(parent,a,b,r,m){const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(vb,va);const o=new THREE.Mesh(new THREE.CylinderGeometry(r*.72,r,d.length(),8),m);o.position.copy(va).add(vb).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());o.castShadow=true;parent.add(o);return o}
+function makePlayer(isKeeper=false){const g=new THREE.Group();const shirt=isKeeper?keeperKit:blue;capsule(g,.37,.75,shirt,0,1.35,0);const head=new THREE.Mesh(new THREE.SphereGeometry(.23,14,12),skin);head.position.set(0,2.05,0);head.castShadow=true;g.add(head);const hair=new THREE.Mesh(new THREE.SphereGeometry(.235,12,8,0,Math.PI*2,0,Math.PI*.55),dark);hair.position.copy(head.position);g.add(hair);
+ const leg1=limb(g,[-.17,.88,0],[-.22,.18,.02],.13,isKeeper?dark:shorts),leg2=limb(g,[.17,.88,0],[.22,.18,.02],.13,isKeeper?dark:shorts);
+ box(.28,.12,.42,dark,-.22,.1,.08,g);box(.28,.12,.42,dark,.22,.1,.08,g);
+ const arm1=limb(g,[-.36,1.62,0],[-.58,1.05,.03],.105,shirt),arm2=limb(g,[.36,1.62,0],[.58,1.05,.03],.105,shirt);
+ if(isKeeper){const gl1=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),glove),gl2=gl1.clone();gl1.position.set(-.6,1.0,.04);gl2.position.set(.6,1,.04);g.add(gl1,gl2)}
+ g.userData={leg1,leg2,arm1,arm2,head};return g}
+const striker=makePlayer(false);striker.position.set(-1.05,0,3.1);striker.rotation.y=Math.PI;scene.add(striker);
+const keeper=makePlayer(true);keeper.position.set(0,0,gz+.12);keeper.rotation.y=0;scene.add(keeper);
+const ballMat=new THREE.MeshStandardMaterial({color:0xf6f5eb,roughness:.45});const ball=new THREE.Mesh(new THREE.SphereGeometry(.22,24,18),ballMat);ball.position.set(0,.23,.0);ball.castShadow=true;scene.add(ball);
+const seams=new THREE.Group();for(let i=0;i<3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(.16,.012,5,28),dark);ring.rotation.set(i*.9,i*1.1,i*.5);seams.add(ring)}ball.add(seams);
+const aimLine=new THREE.ArrowHelper(new THREE.Vector3(0,.12,-1),new THREE.Vector3(0,.35,.0),4,0xf4c95d,.28,.18);scene.add(aimLine);
+let busy=false,goals=0,saves=0,shots=0,ballVelocity=new THREE.Vector3(),flightTime=0,keeperTarget=0,keeperDive=0,keeperStart=0,keeperBaseY=0,ballStart=new THREE.Vector3(),resultTimer=0;
+const $=id=>document.getElementById(id),aim=$('aim'),height=$('height'),power=$('power');
+function updateAim(){const a=Number(aim.value),h=Number(height.value);$('aimValue').textContent=a+'°';$('heightValue').textContent=h+'%';$('powerValue').textContent=power.value+'%';const rad=a*Math.PI/180;const dir=new THREE.Vector3(Math.sin(rad)*.55,.08+(h/100)*.55,-1).normalize();aimLine.setDirection(dir);aimLine.position.copy(ball.position).add(new THREE.Vector3(0,.12,0));aimLine.visible=!busy}
+[aim,height,power].forEach(el=>el.addEventListener('input',updateAim));
+function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1250)}
+function setStatus(t){$('status').textContent=t}
+function resetBall(){ball.position.set(0,.23,0);ball.rotation.set(0,0,0);ballVelocity.set(0,0,0);striker.position.set(-1.05,0,3.1);striker.rotation.y=Math.PI;keeper.position.set(0,0,gz+.12);keeper.rotation.set(0,0,0);keeper.scale.set(1,1,1);keeperDive=0;busy=false;$('shoot').disabled=false;aimLine.visible=true;updateAim()}
+function shoot(){if(busy)return;busy=true;$('shoot').disabled=true;aimLine.visible=false;shots++;$('shots').textContent=shots;
+ const a=Number(aim.value)*Math.PI/180,h=Number(height.value)/100,p=Number(power.value)/100;
+ const targetX=Math.sin(a)*7.5,targetY=.18+h*2.85;
+ const direction=new THREE.Vector3(targetX-ball.position.x,targetY-ball.position.y,gz-ball.position.z).normalize();
+ const speed=19+p*10;ballVelocity.copy(direction.multiplyScalar(speed));ballVelocity.y+=1.0+h*2.3;flightTime=0;ballStart.copy(ball.position);
+ // Keeper reads direction, but reaction has a small delay and imperfect reach.
+ keeperTarget=Math.abs(targetX)<.9?(Math.random()-.5)*1.5:Math.sign(targetX)*(Math.abs(targetX)*.55+1.05);
+ if(Math.random()<.13)keeperTarget*=-.65;
+ keeperStart=0;setStatus('The shot is away!');
+ striker.userData.leg1.rotation.x=-.7;striker.userData.leg2.rotation.x=.55;
+}
+$('shoot').addEventListener('click',shoot);
+function finish(type){if(!busy)return;busy=false;$('shoot').disabled=false;
+ if(type==='goal'){goals++;$('goals').textContent=goals;setStatus('GOAL! What a finish.');toast('GOAL!  ⚽')}
+ else if(type==='save'){saves++;$('saves').textContent=saves;setStatus('Saved! The goalkeeper read it.');toast('GREAT SAVE!')}
+ else{setStatus('Off target. Adjust your aim.');toast('JUST WIDE!')}
+ $('accuracy').textContent=Math.round(goals/Math.max(1,shots)*100)+'%';
+ setTimeout(resetBall,1550);
+}
+const clock=new THREE.Clock();let elapsed=0;
+function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.035);elapsed+=dt;
+ if(!busy){striker.userData.leg1.rotation.x=Math.sin(elapsed*2)*.035;striker.userData.leg2.rotation.x=-striker.userData.leg1.rotation.x;ball.rotation.z+=dt*.15}
+ else{flightTime+=dt;ballVelocity.y-=9.81*dt;ball.position.addScaledVector(ballVelocity,dt);ball.rotation.x+=dt*9;ball.rotation.z+=dt*6;
+  keeperStart+=dt;const diveProgress=Math.min(1,keeperStart/.42);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,keeperTarget,diveProgress>.2?9:2,dt);keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,-Math.sign(keeperTarget)*.75,7,dt);keeper.position.y=Math.sin(Math.PI*diveProgress)*.72;keeper.scale.y=1-.12*Math.sin(Math.PI*diveProgress);
+  const inGoal=ball.position.z<=gz+.05;
+  const withinPosts=Math.abs(ball.position.x)<gw/2-.12&&ball.position.y<gh-.12&&ball.position.y>.12;
+  if(inGoal){const keeperReach=Math.abs(ball.position.x-keeper.position.x)<1.12&&ball.position.y<2.55&&ball.position.y>.25;
+   if(withinPosts&&keeperReach&&flightTime>.35)finish('save');else if(withinPosts)finish('goal');else finish('miss')}
+  else if(ball.position.y<.22&&flightTime>.2){ball.position.y=.22;ballVelocity.y=Math.abs(ballVelocity.y)*.28;ballVelocity.x*=.78;ballVelocity.z*=.78;if(Math.abs(ballVelocity.y)<1.2||flightTime>2.2)finish('miss')}
+  if(flightTime>3.2)finish('miss');
+ }
+ updateAim();
+ renderer.render(scene,camera)
+}
+animate();$('loading').style.display='none';
+addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.25:1.8));renderer.setSize(innerWidth,innerHeight)});
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)finish('miss')});
+</script>
+</body>
+</html>
