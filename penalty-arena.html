@@ -29,6 +29,22 @@
  <div class="controls"><button class="btn" id="reset">RESTART</button><button class="btn primary" id="shoot">TAKE SHOT</button></div></div>
 </div>
 <div id="message"><b id="result">GOAL</b><span id="subresult">TOP CORNER</span></div>
+<script>
+(()=> {
+ const revealFailure = message => {
+  const panel=document.querySelector('#loader'), note=document.querySelector('#loadnote'), err=document.querySelector('#err');
+  if(!panel || window.__arenaBooted) return;
+  panel.style.opacity='1'; panel.style.pointerEvents='auto';
+  if(note) note.textContent='ENGINE STARTUP FAILED';
+  if(err) err.textContent=(message||'The 3D engine could not start. Check your connection and WebGL support, then refresh.').toString().slice(0,220);
+ };
+ window.__arenaBooted=false;
+ window.__arenaBootTimer=setTimeout(()=>revealFailure('The 3D engine did not respond. Refresh the page; if this repeats, check WebGL and allow the Three.js CDN.'),12000);
+ window.__arenaBootSuccess=()=>{window.__arenaBooted=true;clearTimeout(window.__arenaBootTimer);};
+ window.addEventListener('error',e=>revealFailure(e.message||'A startup error occurred.'));
+ window.addEventListener('unhandledrejection',e=>revealFailure(e.reason?.message||'A startup resource failed to load.'));
+})();
+</script>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
 import {GLTFLoader} from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
@@ -104,6 +120,7 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last
  }
  renderer.render(scene,camera)}
 requestAnimationFrame(animate);
+window.__arenaBootSuccess?.();
 // Reveal the playable arena as soon as the scene is built. Remote character downloads never hold the game hostage.
 loaderUI.style.opacity='0';setTimeout(()=>loaderUI.remove(),550);updateHud();resetBall();
 note.textContent='LOADING PLAYER MODELS';
