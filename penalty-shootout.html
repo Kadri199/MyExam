@@ -167,7 +167,8 @@ function finish(type){if(!busy)return;busy=false;$('shoot').disabled=false;
 }
 const clock=new THREE.Clock();let elapsed=0;
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.035);elapsed+=dt;
- if(strikerMixer)strikerMixer.update(dt);if(keeperMixer)keeperMixer.update(dt);\n if(!busy){ball.rotation.z+=dt*.15}
+ if(strikerMixer)strikerMixer.update(dt);if(keeperMixer)keeperMixer.update(dt);
+ if(!busy){ball.rotation.z+=dt*.15}
  else{flightTime+=dt;ballVelocity.y-=9.81*dt;ball.position.addScaledVector(ballVelocity,dt);ball.rotation.x+=dt*9;ball.rotation.z+=dt*6;
   keeperStart+=dt;const diveProgress=Math.min(1,keeperStart/.42);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,keeperTarget,diveProgress>.2?9:2,dt);keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,-Math.sign(keeperTarget)*.75,7,dt);keeper.position.y=Math.sin(Math.PI*diveProgress)*.72;const dive= Math.sin(Math.PI*diveProgress);if(keeperBones.UpperArm_L)keeperBones.UpperArm_L.rotation.z=-dive*.95;if(keeperBones.UpperArm_R)keeperBones.UpperArm_R.rotation.z=dive*.95;if(keeperBones.LowerArm_L)keeperBones.LowerArm_L.rotation.x=-dive*.7;if(keeperBones.LowerArm_R)keeperBones.LowerArm_R.rotation.x=-dive*.7;
   const inGoal=ball.position.z<=gz+.05;
