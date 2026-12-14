@@ -33,6 +33,7 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 <body>
 <div id="scene"></div>
 <div id="loading">BUILDING THE STADIUM <span> · </span> PLEASE WAIT</div>
+<script>window.__stadiumBootTimer=setTimeout(()=>{const e=document.getElementById("loading");if(e&&e.style.display!=="none"){e.innerHTML="3D ENGINE IS TAKING TOO LONG <span> · </span> PLEASE RELOAD";}},12000);</script>
 <div class="hud">
  <div class="top">
   <div class="brand">KADRI_CLASS <small>HOLIDAY FOOTBALL</small></div>
@@ -97,6 +98,9 @@ const standMat=[mat(0x233d48),mat(0x304d58),mat(0x1b3440)];
 for(let side of [-1,1]){for(let row=0;row<7;row++){const y=2.1+row*.62,z=-28-row*1.1;const rail=box(7,.55,1.05,standMat[row%3],side*23,y,z);rail.rotation.z=side*.035;}
  for(let i=0;i<85;i++){const x=side*(19+Math.random()*8),z=-17-Math.random()*27,y=2+Math.random()*4.2;const dot=new THREE.Mesh(new THREE.SphereGeometry(.10+Math.random()*.08,6,5),mat([0xd9d7c8,0xb84b42,0x286a9b,0xe0bd62,0xeeeeea][i%5]));dot.position.set(x,y,z);scene.add(dot)}}
 for(let i=0;i<35;i++){const pole=box(.09,.09,.09,mat(0xffffff),-20+i*1.2,8,-44);}
+// The pitch, goal and stands are ready now; never hold the whole game behind the remote player download.
+document.getElementById("loading").style.display="none";clearTimeout(window.__stadiumBootTimer);
+setTimeout(()=>{if(!characterReady)document.getElementById("status").textContent="Stadium ready · loading the footballers…";},2500);
 // Rigged footballer character loaded from the repository GLB asset.
 let striker=new THREE.Group(),keeper=new THREE.Group();
 let strikerMixer=null,keeperMixer=null,strikerIdle=null,keeperIdle=null,strikerRun=null;
@@ -131,7 +135,7 @@ loader.load('https://raw.githubusercontent.com/Kadri199/MyExam/main/footballer.g
   const run=gltf.animations.find(c=>/run/i.test(c.name));if(run)strikerRun=strikerMixer.clipAction(run);
   strikerIdle.play();keeperIdle.play();
  }
- characterReady=true;$('loading').style.display='none';
+ characterReady=true;
 },undefined,error=>{
  console.error('Footballer GLB failed to load',error);
  $('loading').innerHTML='COULD NOT LOAD FOOTBALLER <span> · </span> CHECK CONNECTION';
