@@ -181,5 +181,6 @@ animate();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.25:1.8));renderer.setSize(innerWidth,innerHeight)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)finish('miss')});
 </script>
+<div style="position:fixed;right:10px;bottom:4px;z-index:3;font:9px Arial;color:#ffffff80;pointer-events:none">Footballer by vinish.dev · CC BY 4.0 · vinish.dev/free-3d-models</div>
 </body>
 </html>
