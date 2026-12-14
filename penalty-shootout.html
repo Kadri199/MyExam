@@ -96,7 +96,7 @@ for(let side of [-1,1]){for(let row=0;row<7;row++){const y=2.1+row*.62,z=-28-row
 for(let i=0;i<35;i++){const pole=box(.09,.09,.09,mat(0xffffff),-20+i*1.2,8,-44);}
 // Rigged footballer character loaded from the repository GLB asset.
 let striker=new THREE.Group(),keeper=new THREE.Group();
-let strikerMixer=null,keeperMixer=null,strikerIdle=null,keeperIdle=null;
+let strikerMixer=null,keeperMixer=null,strikerIdle=null,keeperIdle=null,strikerRun=null;
 let strikerBones={},keeperBones={},characterReady=false;
 function prepareFootballer(root,isKeeper=false){
  root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material=o.material.clone();o.material.envMapIntensity=0.7;}}});
@@ -125,6 +125,7 @@ loader.load('https://raw.githubusercontent.com/Kadri199/MyExam/main/footballer.g
   strikerMixer=new THREE.AnimationMixer(striker);keeperMixer=new THREE.AnimationMixer(keeper);
   const idle=gltf.animations.find(c=>/idle/i.test(c.name))||gltf.animations[0];
   strikerIdle=strikerMixer.clipAction(idle);keeperIdle=keeperMixer.clipAction(idle);
+  const run=gltf.animations.find(c=>/run/i.test(c.name));if(run)strikerRun=strikerMixer.clipAction(run);
   strikerIdle.play();keeperIdle.play();
  }
  characterReady=true;$('loading').style.display='none';
@@ -141,7 +142,7 @@ function updateAim(){const a=Number(aim.value),h=Number(height.value);$('aimValu
 [aim,height,power].forEach(el=>el.addEventListener('input',updateAim));
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1250)}
 function setStatus(t){$('status').textContent=t}
-function resetBall(){ball.position.set(0,.23,0);ball.rotation.set(0,0,0);ballVelocity.set(0,0,0);striker.position.set(-1.05,0,3.1);striker.rotation.set(0,Math.PI,0);keeper.position.set(0,0,gz+.12);keeper.rotation.set(0,0,0);resetCharacterPose(strikerBones);resetCharacterPose(keeperBones);if(strikerIdle)strikerIdle.reset().play();if(keeperIdle)keeperIdle.reset().play();keeperDive=0;busy=false;$('shoot').disabled=false;aimLine.visible=true;updateAim()}
+function resetBall(){ball.position.set(0,.23,0);ball.rotation.set(0,0,0);ballVelocity.set(0,0,0);striker.position.set(-1.05,0,3.1);striker.rotation.set(0,Math.PI,0);keeper.position.set(0,0,gz+.12);keeper.rotation.set(0,0,0);resetCharacterPose(strikerBones);resetCharacterPose(keeperBones);if(strikerRun)strikerRun.stop();if(strikerIdle)strikerIdle.reset().play();if(keeperIdle)keeperIdle.reset().play();keeperDive=0;busy=false;$('shoot').disabled=false;aimLine.visible=true;updateAim()}
 function shoot(){if(busy)return;busy=true;$('shoot').disabled=true;aimLine.visible=false;shots++;$('shots').textContent=shots;
  const a=Number(aim.value)*Math.PI/180,h=Number(height.value)/100,p=Number(power.value)/100;
  const targetX=Math.sin(a)*7.5,targetY=.18+h*2.85;
@@ -151,7 +152,7 @@ function shoot(){if(busy)return;busy=true;$('shoot').disabled=true;aimLine.visib
  keeperTarget=Math.abs(targetX)<.9?(Math.random()-.5)*1.5:Math.sign(targetX)*(Math.abs(targetX)*.55+1.05);
  if(Math.random()<.13)keeperTarget*=-.65;
  keeperStart=0;setStatus('The shot is away!');
- setCharacterPose(strikerBones,'left',-.95);setCharacterPose(strikerBones,'right',.62);if(strikerIdle)strikerIdle.stop();
+ setCharacterPose(strikerBones,'left',-.95);setCharacterPose(strikerBones,'right',.62);if(strikerRun&&strikerIdle){strikerRun.reset();strikerRun.setLoop(THREE.LoopOnce,1);strikerRun.clampWhenFinished=true;strikerRun.crossFadeFrom(strikerIdle,.12,true);strikerRun.play()}else if(strikerIdle)strikerIdle.stop();
 }
 $('shoot').addEventListener('click',shoot);
 function finish(type){if(!busy)return;busy=false;$('shoot').disabled=false;
