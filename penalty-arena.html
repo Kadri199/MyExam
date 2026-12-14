@@ -60,8 +60,11 @@ const netGeo=new THREE.BufferGeometry().setFromPoints(netPts);scene.add(new THRE
 // Stadium bowl and stands: layered seating tiers, roof ring, crowd silhouettes
 for(let tier=0;tier<5;tier++){const radius=25+tier*2.2,y=3.2+tier*1.55;const ring=new THREE.Mesh(new THREE.CylinderGeometry(radius+1,radius,1.35,96,1,true,0,Math.PI*2),tier%2?seatA:seatB);ring.position.set(0,y,-6);ring.rotation.y=.04;scene.add(ring);const rail=new THREE.Mesh(new THREE.TorusGeometry(radius+1,y*.0+.055,5,120),steel);rail.position.set(0,y+.72,-6);rail.rotation.x=Math.PI/2;scene.add(rail)}
 const roof=new THREE.Mesh(new THREE.TorusGeometry(35,1.0,8,128),mat(0x263744,.45,.45));roof.position.set(0,11.8,-6);roof.rotation.x=Math.PI/2;scene.add(roof);
-const crowdGeo=new THREE.SphereGeometry(.11,6,5), crowdMats=[mat(0xd8d4c8),mat(0x315f8c),mat(0x9a3d37),mat(0xd0a94f),mat(0x263c32)];
-for(let i=0;i<2300;i++){const a=Math.random()*Math.PI*2,rad=25+Math.random()*8.3,y=3.4+Math.random()*6.5;const m=crowdMats[Math.floor(Math.random()*crowdMats.length)];const o=new THREE.Mesh(crowdGeo,m);o.position.set(Math.cos(a)*rad,y,Math.sin(a)*rad-6);o.scale.y=.7+Math.random()*.8;scene.add(o)}
+// Replace fake floating crowd dots with actual repeated seat rows.
+const seatGeo=new THREE.BoxGeometry(.46,.28,.34),seatMatA=mat(0x263f55,.72),seatMatB=mat(0x344d61,.72);
+const seatCount=5*104, seats=new THREE.InstancedMesh(seatGeo,seatMatA,seatCount);const seatDummy=new THREE.Object3D();let seatIndex=0;
+for(let tier=0;tier<5;tier++){const radius=25+tier*2.2,y=3.55+tier*1.55;for(let j=0;j<104;j++){const a=j/104*Math.PI*2;seatDummy.position.set(Math.cos(a)*radius,y,Math.sin(a)*radius-6);seatDummy.rotation.set(0,-a,0);seatDummy.updateMatrix();seats.setMatrixAt(seatIndex,seatDummy.matrix);seats.setColorAt(seatIndex,(j+tier)%7===0?new THREE.Color(0x9b773d):new THREE.Color(tier%2?0x263f55:0x344d61));seatIndex++}}
+seats.instanceMatrix.needsUpdate=true;seats.castShadow=false;seats.receiveShadow=true;scene.add(seats);
 // Floodlight banks
 for(const x of [-1,1]){const pole=box(.22,12,.22,steel,x*19,6,-14,true);const bank=box(5,.55,.65,mat(0xdde8ef,.3,.3),x*19,12.2,-14);for(let i=0;i<8;i++){const bulb=new THREE.Mesh(new THREE.SphereGeometry(.12,8,8),new THREE.MeshBasicMaterial({color:0xffffff}));bulb.position.set(x*19-2.1+i*.6,12.1,-13.65);scene.add(bulb)}}
 // penalty arc and spot
@@ -80,7 +83,7 @@ function updateHud(){document.querySelector('#you').textContent=you;document.que
 function showResult(title,sub){document.querySelector('#result').textContent=title;document.querySelector('#subresult').textContent=sub;message.classList.add('show');setTimeout(()=>message.classList.remove('show'),1550)}
 function resetBall(){ball.position.set(0,.13,-14.85);ball.rotation.set(0,0,0);ballVel.set(0,0,0);flight=0;phase='ready';shootBtn.disabled=false;status.textContent='AIM · SET YOUR POWER · SHOOT';if(keeper){keeper.visible=true;keeper.position.set(0,0,goalZ+1.0);keeper.rotation.set(0,Math.PI,0)}if(diveKeeper)diveKeeper.visible=false;updateHud()}
 function endShot(goal){if(goal){you++;showResult('GOAL','CLINICAL FINISH')}else{them++;showResult('SAVED','THE KEEPER READ IT')}shots++;updateHud();phase='result';status.textContent=goal?'GOAL · NEXT PENALTY':'SAVED · NEXT PENALTY';setTimeout(resetBall,1900)}
-function shoot(){if(phase!=='ready')return;phase='flight';shootBtn.disabled=true;status.textContent='SHOT IN MOTION';const x=THREE.MathUtils.clamp(aimX,-3.15,3.15),y=THREE.MathUtils.clamp(aimY,.35,2.22);const speed=13+(power/100)*8;const target=new THREE.Vector3(x,y,goalZ+.5);const dir=target.clone().sub(ball.position).normalize();ballVel.copy(dir).multiplyScalar(speed);ballVel.y+=1.1;flight=0;keeperTarget=(Math.random()<.5?-1:1)*(Math.random()<.72?1:0);shotTimer=0}
+function shoot(){if(phase!=='ready')return;phase='flight';shootBtn.disabled=true;status.textContent='SHOT IN MOTION';const x=THREE.MathUtils.clamp(aimX,-3.15,3.15),y=THREE.MathUtils.clamp(aimY,.35,2.22);const target=new THREE.Vector3(x,y,goalZ+.5);const travel=Math.abs(target.z-ball.position.z);const duration=travel/(13+(power/100)*8);ballVel.set((target.x-ball.position.x)/duration,(target.y-ball.position.y+4.905*duration*duration)/duration,(target.z-ball.position.z)/duration);flight=0;const shotSide=Math.sign(x)||((Math.random()<.5)?-1:1);keeperTarget=Math.random()<.68?shotSide:-shotSide;shotTimer=0}
 shootBtn.addEventListener('click',shoot);
 document.querySelector('#reset').addEventListener('click',()=>{you=0;them=0;shots=0;updateHud();resetBall()});
 let pointerDown=false;
@@ -96,14 +99,15 @@ function animate(now){requestAnimationFrame(animate);const dt=Math.min((now-last
  if(phase==='flight'){flight+=dt;shotTimer+=dt;ball.position.addScaledVector(ballVel,dt);ballVel.y-=9.81*dt;ball.rotation.x+=dt*9;ball.rotation.z+=dt*5;
   if(keeper){const kx=keeperTarget*2.25;keeper.position.x=THREE.MathUtils.damp(keeper.position.x,kx,5.2,dt);keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,-keeperTarget*.8,5.2,dt);keeper.position.y=THREE.MathUtils.damp(keeper.position.y,keeperTarget?-.1:0,5,dt)}
   const inGoal=ball.position.z<goalZ+.15&&ball.position.z>goalZ-2.2&&Math.abs(ball.position.x)<3.55&&ball.position.y<2.42;
-  const saved=ball.position.z<goalZ+1.1&&Math.abs(ball.position.x-(keeper?.position.x||0))<.85&&ball.position.y<2.5;
+  const keeperAtBall=keeper?.position.x||0;const saved=ball.position.z<goalZ+1.15&&ball.position.z>goalZ-.25&&Math.abs(ball.position.x-keeperAtBall)<.95&&ball.position.y>.12&&ball.position.y<2.42;
   if(saved){endShot(false)}else if(inGoal){endShot(true)}else if(ball.position.y<.12||flight>2.8){endShot(false)}
  }
  renderer.render(scene,camera)}
 requestAnimationFrame(animate);
-try{note.textContent='LOADING REALISTIC PLAYER MODELS';[striker,keeper]=await Promise.all([loadModel(urls.striker,1.88,[0,0,-13.2],Math.PI),loadModel(urls.keeper,1.9,[0,0,goalZ+1],Math.PI)]);keeperBase=keeper;note.textContent='STADIUM READY';}catch(e){document.querySelector('#err').textContent='A 3D model could not load. Check the connection and refresh.';console.error(e)}
-// Renderable arena remains available even if an external model host is unavailable.
+// Reveal the playable arena as soon as the scene is built. Remote character downloads never hold the game hostage.
 loaderUI.style.opacity='0';setTimeout(()=>loaderUI.remove(),550);updateHud();resetBall();
+note.textContent='LOADING PLAYER MODELS';
+Promise.all([loadModel(urls.striker,1.88,[0,0,-13.2],Math.PI),loadModel(urls.keeper,1.9,[0,0,goalZ+1],Math.PI)]).then(([s,k])=>{striker=s;keeper=k;keeperBase=k;status.textContent='AIM · SET YOUR POWER · SHOOT';}).catch(e=>{console.error('Character model load failed:',e);status.textContent='ARENA READY · PLAYER MODEL UNAVAILABLE';});
 function resize(){camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.35:1.8));renderer.setSize(innerWidth,innerHeight)}addEventListener('resize',resize);
 </script>
 </body></html>
