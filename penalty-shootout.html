@@ -53,6 +53,8 @@ input[type=range]{width:100%;accent-color:var(--gold)}
 <div id="toast"></div>
 <script type="module">
 import * as THREE from 'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js';
+import { GLTFLoader } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/utils/SkeletonUtils.js';
 
 const host=document.getElementById('scene');
 const scene=new THREE.Scene();scene.background=new THREE.Color(0x7896a0);scene.fog=new THREE.Fog(0x7896a0,34,105);
@@ -92,17 +94,44 @@ const standMat=[mat(0x233d48),mat(0x304d58),mat(0x1b3440)];
 for(let side of [-1,1]){for(let row=0;row<7;row++){const y=2.1+row*.62,z=-28-row*1.1;const rail=box(7,.55,1.05,standMat[row%3],side*23,y,z);rail.rotation.z=side*.035;}
  for(let i=0;i<85;i++){const x=side*(19+Math.random()*8),z=-17-Math.random()*27,y=2+Math.random()*4.2;const dot=new THREE.Mesh(new THREE.SphereGeometry(.10+Math.random()*.08,6,5),mat([0xd9d7c8,0xb84b42,0x286a9b,0xe0bd62,0xeeeeea][i%5]));dot.position.set(x,y,z);scene.add(dot)}}
 for(let i=0;i<35;i++){const pole=box(.09,.09,.09,mat(0xffffff),-20+i*1.2,8,-44);}
-// Procedural footballer models
-function capsule(parent,r,len,m,x,y,z){const mesh=new THREE.Mesh(new THREE.CapsuleGeometry(r,len,5,9),m);mesh.position.set(x,y,z);mesh.castShadow=true;parent.add(mesh);return mesh}
-function limb(parent,a,b,r,m){const va=new THREE.Vector3(...a),vb=new THREE.Vector3(...b),d=new THREE.Vector3().subVectors(vb,va);const o=new THREE.Mesh(new THREE.CylinderGeometry(r*.72,r,d.length(),8),m);o.position.copy(va).add(vb).multiplyScalar(.5);o.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),d.normalize());o.castShadow=true;parent.add(o);return o}
-function makePlayer(isKeeper=false){const g=new THREE.Group();const shirt=isKeeper?keeperKit:blue;capsule(g,.37,.75,shirt,0,1.35,0);const head=new THREE.Mesh(new THREE.SphereGeometry(.23,14,12),skin);head.position.set(0,2.05,0);head.castShadow=true;g.add(head);const hair=new THREE.Mesh(new THREE.SphereGeometry(.235,12,8,0,Math.PI*2,0,Math.PI*.55),dark);hair.position.copy(head.position);g.add(hair);
- const leg1=limb(g,[-.17,.88,0],[-.22,.18,.02],.13,isKeeper?dark:shorts),leg2=limb(g,[.17,.88,0],[.22,.18,.02],.13,isKeeper?dark:shorts);
- box(.28,.12,.42,dark,-.22,.1,.08,g);box(.28,.12,.42,dark,.22,.1,.08,g);
- const arm1=limb(g,[-.36,1.62,0],[-.58,1.05,.03],.105,shirt),arm2=limb(g,[.36,1.62,0],[.58,1.05,.03],.105,shirt);
- if(isKeeper){const gl1=new THREE.Mesh(new THREE.SphereGeometry(.16,10,8),glove),gl2=gl1.clone();gl1.position.set(-.6,1.0,.04);gl2.position.set(.6,1,.04);g.add(gl1,gl2)}
- g.userData={leg1,leg2,arm1,arm2,head};return g}
-const striker=makePlayer(false);striker.position.set(-1.05,0,3.1);striker.rotation.y=Math.PI;scene.add(striker);
-const keeper=makePlayer(true);keeper.position.set(0,0,gz+.12);keeper.rotation.y=0;scene.add(keeper);
+// Rigged footballer character loaded from the repository GLB asset.
+let striker=new THREE.Group(),keeper=new THREE.Group();
+let strikerMixer=null,keeperMixer=null,strikerIdle=null,keeperIdle=null;
+let strikerBones={},keeperBones={},characterReady=false;
+function prepareFootballer(root,isKeeper=false){
+ root.traverse(o=>{if(o.isMesh){o.castShadow=true;o.receiveShadow=true;if(o.material){o.material=o.material.clone();o.material.envMapIntensity=0.7;}}});
+ const bones={};root.traverse(o=>{if(o.isBone&&o.name)bones[o.name]=o;});
+ root.scale.setScalar(1.12);
+ root.position.set(0,0,0);
+ return {root,bones};
+}
+function setCharacterPose(bones,side,amount){
+ const upper=bones[side==='left'?'UpperLeg_L':'UpperLeg_R'];
+ if(upper)upper.rotation.x=amount;
+}
+function resetCharacterPose(bones){
+ for(const n of ['UpperLeg_L','UpperLeg_R','LowerLeg_L','LowerLeg_R','UpperArm_L','UpperArm_R','LowerArm_L','LowerArm_R'])if(bones[n])bones[n].rotation.set(0,0,0);
+}
+const loader=new GLTFLoader();
+loader.load('https://raw.githubusercontent.com/Kadri199/MyExam/main/footballer.glb',gltf=>{
+ const source=gltf.scene;
+ const a=prepareFootballer(source);
+ striker=a.root;strikerBones=a.bones;
+ const b=prepareFootballer(cloneSkinned(source),true);
+ keeper=b.root;keeperBones=b.bones;
+ striker.position.set(-1.05,0,3.1);striker.rotation.y=Math.PI;scene.add(striker);
+ keeper.position.set(0,0,gz+.12);keeper.rotation.y=0;scene.add(keeper);
+ if(gltf.animations?.length){
+  strikerMixer=new THREE.AnimationMixer(striker);keeperMixer=new THREE.AnimationMixer(keeper);
+  const idle=gltf.animations.find(c=>/idle/i.test(c.name))||gltf.animations[0];
+  strikerIdle=strikerMixer.clipAction(idle);keeperIdle=keeperMixer.clipAction(idle);
+  strikerIdle.play();keeperIdle.play();
+ }
+ characterReady=true;$('loading').style.display='none';
+},undefined,error=>{
+ console.error('Footballer GLB failed to load',error);
+ $('loading').innerHTML='COULD NOT LOAD FOOTBALLER <span> · </span> CHECK CONNECTION';
+});
 const ballMat=new THREE.MeshStandardMaterial({color:0xf6f5eb,roughness:.45});const ball=new THREE.Mesh(new THREE.SphereGeometry(.22,24,18),ballMat);ball.position.set(0,.23,.0);ball.castShadow=true;scene.add(ball);
 const seams=new THREE.Group();for(let i=0;i<3;i++){const ring=new THREE.Mesh(new THREE.TorusGeometry(.16,.012,5,28),dark);ring.rotation.set(i*.9,i*1.1,i*.5);seams.add(ring)}ball.add(seams);
 const aimLine=new THREE.ArrowHelper(new THREE.Vector3(0,.12,-1),new THREE.Vector3(0,.35,.0),4,0xf4c95d,.28,.18);scene.add(aimLine);
@@ -112,7 +141,7 @@ function updateAim(){const a=Number(aim.value),h=Number(height.value);$('aimValu
 [aim,height,power].forEach(el=>el.addEventListener('input',updateAim));
 function toast(t){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1250)}
 function setStatus(t){$('status').textContent=t}
-function resetBall(){ball.position.set(0,.23,0);ball.rotation.set(0,0,0);ballVelocity.set(0,0,0);striker.position.set(-1.05,0,3.1);striker.rotation.y=Math.PI;keeper.position.set(0,0,gz+.12);keeper.rotation.set(0,0,0);keeper.scale.set(1,1,1);keeperDive=0;busy=false;$('shoot').disabled=false;aimLine.visible=true;updateAim()}
+function resetBall(){ball.position.set(0,.23,0);ball.rotation.set(0,0,0);ballVelocity.set(0,0,0);striker.position.set(-1.05,0,3.1);striker.rotation.set(0,Math.PI,0);keeper.position.set(0,0,gz+.12);keeper.rotation.set(0,0,0);resetCharacterPose(strikerBones);resetCharacterPose(keeperBones);if(strikerIdle)strikerIdle.reset().play();if(keeperIdle)keeperIdle.reset().play();keeperDive=0;busy=false;$('shoot').disabled=false;aimLine.visible=true;updateAim()}
 function shoot(){if(busy)return;busy=true;$('shoot').disabled=true;aimLine.visible=false;shots++;$('shots').textContent=shots;
  const a=Number(aim.value)*Math.PI/180,h=Number(height.value)/100,p=Number(power.value)/100;
  const targetX=Math.sin(a)*7.5,targetY=.18+h*2.85;
@@ -122,7 +151,7 @@ function shoot(){if(busy)return;busy=true;$('shoot').disabled=true;aimLine.visib
  keeperTarget=Math.abs(targetX)<.9?(Math.random()-.5)*1.5:Math.sign(targetX)*(Math.abs(targetX)*.55+1.05);
  if(Math.random()<.13)keeperTarget*=-.65;
  keeperStart=0;setStatus('The shot is away!');
- striker.userData.leg1.rotation.x=-.7;striker.userData.leg2.rotation.x=.55;
+ setCharacterPose(strikerBones,'left',-.95);setCharacterPose(strikerBones,'right',.62);if(strikerIdle)strikerIdle.stop();
 }
 $('shoot').addEventListener('click',shoot);
 function finish(type){if(!busy)return;busy=false;$('shoot').disabled=false;
@@ -134,9 +163,9 @@ function finish(type){if(!busy)return;busy=false;$('shoot').disabled=false;
 }
 const clock=new THREE.Clock();let elapsed=0;
 function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDelta(),.035);elapsed+=dt;
- if(!busy){striker.userData.leg1.rotation.x=Math.sin(elapsed*2)*.035;striker.userData.leg2.rotation.x=-striker.userData.leg1.rotation.x;ball.rotation.z+=dt*.15}
+ if(strikerMixer)strikerMixer.update(dt);if(keeperMixer)keeperMixer.update(dt);\n if(!busy){ball.rotation.z+=dt*.15}
  else{flightTime+=dt;ballVelocity.y-=9.81*dt;ball.position.addScaledVector(ballVelocity,dt);ball.rotation.x+=dt*9;ball.rotation.z+=dt*6;
-  keeperStart+=dt;const diveProgress=Math.min(1,keeperStart/.42);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,keeperTarget,diveProgress>.2?9:2,dt);keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,-Math.sign(keeperTarget)*.75,7,dt);keeper.position.y=Math.sin(Math.PI*diveProgress)*.72;keeper.scale.y=1-.12*Math.sin(Math.PI*diveProgress);
+  keeperStart+=dt;const diveProgress=Math.min(1,keeperStart/.42);keeper.position.x=THREE.MathUtils.damp(keeper.position.x,keeperTarget,diveProgress>.2?9:2,dt);keeper.rotation.z=THREE.MathUtils.damp(keeper.rotation.z,-Math.sign(keeperTarget)*.75,7,dt);keeper.position.y=Math.sin(Math.PI*diveProgress)*.72;const dive= Math.sin(Math.PI*diveProgress);if(keeperBones.UpperArm_L)keeperBones.UpperArm_L.rotation.z=-dive*.95;if(keeperBones.UpperArm_R)keeperBones.UpperArm_R.rotation.z=dive*.95;if(keeperBones.LowerArm_L)keeperBones.LowerArm_L.rotation.x=-dive*.7;if(keeperBones.LowerArm_R)keeperBones.LowerArm_R.rotation.x=-dive*.7;
   const inGoal=ball.position.z<=gz+.05;
   const withinPosts=Math.abs(ball.position.x)<gw/2-.12&&ball.position.y<gh-.12&&ball.position.y>.12;
   if(inGoal){const keeperReach=Math.abs(ball.position.x-keeper.position.x)<1.12&&ball.position.y<2.55&&ball.position.y>.25;
@@ -147,7 +176,7 @@ function animate(){requestAnimationFrame(animate);const dt=Math.min(clock.getDel
  updateAim();
  renderer.render(scene,camera)
 }
-animate();$('loading').style.display='none';
+animate();
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio,innerWidth<700?1.25:1.8));renderer.setSize(innerWidth,innerHeight)});
 document.addEventListener('visibilitychange',()=>{if(document.hidden&&busy)finish('miss')});
 </script>
